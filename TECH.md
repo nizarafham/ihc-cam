@@ -1,0 +1,171 @@
+# TECH.md: Stack dan Aturan Teknis IHC
+ 
+Keputusan stack: D-20. Aturan proyek ada di `CLAUDE.md`.
+ 
+## Stack
+ 
+| Bagian | Pilihan |
+|---|---|
+| Runtime | Node.js LTS aktif, minimal 22 (syarat SvelteKit 3). Versi dikunci di `.nvmrc`. |
+| Framework | SvelteKit 3, Svelte 5 (runes), TypeScript strict |
+| Database | MySQL 8.4 LTS, InnoDB, `utf8mb4` |
+| ORM dan migrasi | Drizzle ORM + drizzle-kit, driver `mysql2` |
+| Auth | Better Auth (email + password, sesi). Role dan scope di tabel sendiri. |
+| UI | shadcn-svelte (Bits UI + Tailwind CSS 4), ikon `@lucide/svelte`, toast `svelte-sonner` |
+| Form | Form shadcn-svelte: formsnap + sveltekit-superforms 3 + zod 4 |
+| Tabel | Data Table shadcn-svelte + `@tanstack/table-core` |
+| Test | Vitest (unit dan integrasi DB), Playwright (alur utama) |
+| Lint dan format | ESLint (typescript-eslint, eslint-plugin-svelte), Prettier (+ plugin svelte dan tailwind), svelte-check |
+| Deploy | `@sveltejs/adapter-node` dalam Docker |
+| Package manager | pnpm. Versi semua dependency dikunci lewat `pnpm-lock.yaml`. |
+ 
+## Setup awal (sekali)
+ 
+1. `npx sv create` → SvelteKit minimal, TypeScript, add-on: `tailwindcss`, `eslint`, `prettier`, `vitest`, `playwright`, `drizzle` (mysql + mysql2, dengan Docker), `better-auth`, `sveltekit-adapter` (node).
+2. `npx shadcn-svelte@latest init`, lalu tambah komponen lewat `npx shadcn-svelte@latest add <nama>`.
+3. Lengkapi script di bagian Perintah dan aturan ESLint di bagian Lint.
+ 
+## Perintah
+ 
+| Tujuan | Perintah |
+|---|---|
+| Install | `pnpm install` |
+| DB lokal | `docker compose up -d` |
+| Dev | `pnpm dev` |
+| Typecheck | `pnpm check` |
+| Lint | `pnpm lint` |
+| Format | `pnpm format` |
+| Test unit dan integrasi | `pnpm test:unit` |
+| Test satu file | `pnpm vitest run path/to/file.test.ts` |
+| Test e2e | `pnpm test:e2e` |
+| Buat migrasi | `pnpm db:generate` |
+| Jalankan migrasi | `pnpm db:migrate` |
+ 
+Selesai = `pnpm check && pnpm lint && pnpm test:unit` lulus.
+`drizzle-kit push` hanya untuk DB lokal sekali pakai. DB bersama selalu lewat generate + migrate.
+ 
+## Struktur folder
+ 
+```
+src/
+  hooks.server.ts                # sesi Better Auth → locals.user, wajib login untuk (app)
+  routes/
+    (auth)/login/
+    (app)/kunjungan/ stok/ obat/ pic/ admin/
+  lib/
+    components/ui/               # shadcn-svelte, hanya lewat CLI
+    components/shared/
+    features/<fitur>/            # encounter, inventory, patient, pic, account
+      components/                # komponen Svelte milik fitur
+      schema.ts                  # zod, dipakai client dan server
+      constants.ts               # status dan jenis transaksi
+      service.server.ts          # aturan bisnis, transaksi
+      repository.server.ts       # query Drizzle
+      *.test.ts
+    integrations/medicalcitra/
+      types.ts                   # tipe internal: McuSummary, dll
+      client.server.ts           # HTTP asli, map field kontrak → tipe internal
+      mock.server.ts             # data dummy
+      index.server.ts            # pilih asli/mock dari MEDICALCITRA_MODE
+    server/
+      db/index.ts                # koneksi mysql2 + drizzle
+      db/schema/<fitur>.ts
+      auth.ts                    # konfigurasi Better Auth
+      authz.ts                   # requireRole, requireScope
+      audit.ts
+      errors.ts
+    format.ts                    # tanggal, angka, rupiah
+drizzle/                         # migrasi hasil drizzle-kit
+e2e/                             # Playwright
+```
+ 
+Nama folder di `routes/` adalah URL yang dilihat user, jadi memakai bahasa Indonesia. Selain itu memakai bahasa Inggris.
+ 
+## SvelteKit
+ 
+- Svelte 5 runes saja: `$state`, `$derived`, `$props`, `$effect`. Tidak ada `export let`, `$:`, atau store baru.
+- `+page.server.ts`: `load` dan form actions. Hanya parse input, cek akses, panggil service.
+- Login dicek di `hooks.server.ts`. Role dan scope dicek di setiap `load`, setiap action, dan setiap `+server.ts`. Jangan mengandalkan `+layout.server.ts` untuk proteksi, karena form action tidak melewati layout load.
+- Kode yang menyentuh DB, secret, atau medicalcitra hanya di `*.server.ts` atau `lib/server/`.
+- Semua mutasi lewat form action + superforms. Endpoint `+server.ts` hanya untuk kebutuhan JSON yang tidak bisa lewat form.
+- Query yang tidak saling bergantung dalam satu `load` dijalankan dengan `Promise.all`.
+ 
+## Database (MySQL + Drizzle)
+ 
+Penamaan dan tipe:
+- Tabel snake_case jamak (`ihc_encounters`), kolom snake_case. Properti Drizzle camelCase dengan opsi `casing: 'snake_case'`.
+- PK: `bigint unsigned auto_increment`. Tabel Better Auth mengikuti schema hasil generate-nya.
+- ID dari medicalcitra (`patient_id`, `company_id`) disimpan sebagai `varchar(64)` tanpa foreign key.
+- Waktu: `datetime(3)` dalam UTC. Koneksi `mysql2` memakai `timezone: 'Z'`. Konversi ke Asia/Jakarta hanya saat ditampilkan.
+- Uang: `decimal(15,2)`. Tidak pernah `float` atau `double`. Perhitungan di SQL atau di `lib/money.ts` dalam integer sen.
+- Jumlah stok: `int` dalam satuan dasar item (usulan GAP-INV-02).
+- Status: `varchar(32)` dengan nilai dari `constants.ts`.
+- Master tidak dihapus. Pakai `is_active`.
+ 
+Query:
+- Pakai query builder SQL-like (`select`, `innerJoin`, `leftJoin`). Jangan pakai Relational Queries, karena API-nya berubah di Drizzle v1.
+- Tidak ada query atau panggilan HTTP di dalam loop. Ambil sekaligus dengan JOIN atau `inArray()`.
+- Daftar memakai paginasi di server dan hanya memilih kolom yang dipakai.
+- Ledger dan audit log memakai paginasi keyset (`id < cursor`), bukan OFFSET.
+- MySQL tidak punya `RETURNING`. Pakai `$returningId()`, lalu select jika butuh baris lengkap.
+- Setiap foreign key dan kolom filter daftar diberi index di migrasi yang sama.
+ 
+Transaksi:
+- Fungsi repository menerima `db` atau `tx` sebagai argumen pertama, supaya bisa dipanggil di dalam transaksi.
+- Service yang mengubah lebih dari satu tabel membungkusnya dengan `db.transaction()`.
+- Stok: `inventory_ledger` adalah sumber kebenaran. `inventory_balances` (item, lokasi, batch) diperbarui di transaksi yang sama, setelah barisnya dikunci dengan `.for('update')`. Lokasi adalah gudang farmasi CAM atau klinik IHC (D-41). Kunci batch bergantung GAP-INV-03, dijawab sebelum migrasi Fase 2.
+- Ada test yang memastikan saldo `inventory_balances` sama dengan SUM ledger.
+ 
+## Auth
+ 
+- Better Auth hanya untuk login dan sesi. Pendaftaran publik dimatikan (`emailAndPassword.disableSignUp: true`).
+- Akun dibuat oleh Admin IHC lewat server.
+- Role disimpan di tabel `user_roles` (satu baris per user per role). Scope (perusahaan, klinik) disimpan di `user_role_scopes` yang merujuk baris `user_roles`, jadi scope melekat ke pasangan user+role, bukan ke user (D-40).
+- Akses dicek lewat `lib/server/authz.ts` secara berpasangan: role yang dibutuhkan aksi, dan scope milik role itu. Scope dari role lain milik user yang sama tidak dihitung.
+- Jika Drizzle v1 yang terpasang, pakai adapter `@better-auth/drizzle-adapter/relations-v2`.
+ 
+## UI
+ 
+- Komponen hanya dari shadcn-svelte. Dilarang memasang library UI lain.
+- `lib/components/ui/` hanya diubah lewat CLI atau untuk token tema. Variasi dibuat di `lib/components/shared/`.
+- Form: `Form.Field` shadcn-svelte, `superValidate` di server, schema zod dari `features/<fitur>/schema.ts`.
+- Tabel besar (stok, ledger, kunjungan): paginasi, sort, dan filter di server. TanStack hanya untuk tampilan.
+- Warna, jarak, dan radius dari token tema. Tanpa kode hex, nilai arbitrer Tailwind, atau inline style.
+- Setiap halaman data punya state loading, kosong, dan error.
+- Format lewat `lib/format.ts`: `Intl` dengan locale `id-ID`, zona `Asia/Jakarta`, mata uang IDR.
+ 
+## Lint
+ 
+Aturan ESLint yang wajib error:
+- `no-await-in-loop`
+- `no-console`
+- `@typescript-eslint/no-explicit-any`
+- `@typescript-eslint/no-non-null-assertion`
+- `@typescript-eslint/ban-ts-comment`
+- `no-restricted-imports`:
+  - di `src/routes/**`: larang `**/repository.server` dan `$lib/server/db/**`
+  - di semua file: larang library UI lain (`@heroui/*`, `@mui/*`, `flowbite-svelte`, `@skeletonlabs/*`)
+  - larang import `repository.server` dari luar folder fiturnya sendiri (override per folder fitur)
+ 
+`no-await-in-loop` tidak menangkap `Promise.all(items.map(...))`. Karena itu setiap repository daftar punya test jumlah query: hasil untuk 1 baris dan 50 baris harus memakai jumlah query yang sama (hitung lewat logger Drizzle).
+ 
+## Test
+ 
+- Unit: service (transisi status, perhitungan stok, aturan akses).
+- Integrasi: repository terhadap MySQL test di Docker. Setiap test berjalan di transaksi yang di-rollback.
+- E2E: check-in → asesmen → SOAP → dispensing → stok berkurang. Login PIC tidak melihat SOAP.
+- Data test hanya dummy.
+ 
+## Environment
+ 
+| Variabel | Isi |
+|---|---|
+| `DATABASE_URL` | Koneksi MySQL |
+| `BETTER_AUTH_SECRET` | Secret sesi |
+| `BETTER_AUTH_URL` | URL aplikasi |
+| `MEDICALCITRA_MODE` | `mock` atau `live` |
+| `MEDICALCITRA_API_URL` | URL API ringkasan (D-38) |
+| `MEDICALCITRA_API_KEY` | Kunci API server-ke-server |
+ 
+`.env` tidak pernah di-commit. Contohnya di `.env.example` tanpa nilai asli.
+ 
