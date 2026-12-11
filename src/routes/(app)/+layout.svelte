@@ -1,0 +1,157 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { navigating, page } from '$app/state';
+	import type { PageRouteId } from '$app/types';
+	import Building2Icon from '@lucide/svelte/icons/building-2';
+	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
+	import HistoryIcon from '@lucide/svelte/icons/history';
+	import HouseIcon from '@lucide/svelte/icons/house';
+	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
+	import LogOutIcon from '@lucide/svelte/icons/log-out';
+	import PackageIcon from '@lucide/svelte/icons/package';
+	import PillIcon from '@lucide/svelte/icons/pill';
+	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
+	import StethoscopeIcon from '@lucide/svelte/icons/stethoscope';
+	import TruckIcon from '@lucide/svelte/icons/truck';
+	import Undo2Icon from '@lucide/svelte/icons/undo-2';
+	import UsersIcon from '@lucide/svelte/icons/users';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import { ROLE, ROLES_MANAGING_USERS, type Role } from '#lib/features/account/constants.ts';
+	import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
+	import { STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
+	import { RECORD_VIEWER_ROLES } from '#lib/features/patient/constants.ts';
+	import { RECEIPT_VIEWER_ROLES } from '#lib/features/purchasing/constants.ts';
+	import { REQUEST_VIEWER_ROLES } from '#lib/features/stock-request/constants.ts';
+	import { RETURN_VIEWER_ROLES } from '#lib/features/stock-return/constants.ts';
+	import type { LayoutProps } from './$types';
+
+	let { data, children }: LayoutProps = $props();
+
+	// Menu hanya disaring untuk tampilan. Akses dicek ulang di server setiap halaman.
+	const NAV = [
+		{ route: '/(app)', label: 'Beranda', icon: HouseIcon, roles: null },
+		{
+			route: '/(app)/kunjungan',
+			label: 'Kunjungan',
+			icon: StethoscopeIcon,
+			roles: RECORD_VIEWER_ROLES
+		},
+		{
+			route: '/(app)/kunjungan/riwayat',
+			label: 'Riwayat Kunjungan',
+			icon: HistoryIcon,
+			roles: RECORD_VIEWER_ROLES
+		},
+		{
+			route: '/(app)/kunjungan/follow-up',
+			label: 'Jadwal Kontrol',
+			icon: CalendarClockIcon,
+			roles: RECORD_VIEWER_ROLES
+		},
+		{ route: '/(app)/obat', label: 'Obat dan BHP', icon: PillIcon, roles: CATALOG_MANAGER_ROLES },
+		{ route: '/(app)/stok', label: 'Stok', icon: PackageIcon, roles: STOCK_VIEWER_ROLES },
+		{
+			route: '/(app)/stok/permintaan',
+			label: 'Permintaan Stok',
+			icon: ClipboardListIcon,
+			roles: REQUEST_VIEWER_ROLES
+		},
+		{
+			route: '/(app)/stok/retur',
+			label: 'Retur Stok',
+			icon: Undo2Icon,
+			roles: RETURN_VIEWER_ROLES
+		},
+		{
+			route: '/(app)/stok/penerimaan',
+			label: 'Penerimaan Barang',
+			icon: TruckIcon,
+			roles: RECEIPT_VIEWER_ROLES
+		},
+		{
+			route: '/(app)/admin/pengguna',
+			label: 'Pengguna',
+			icon: UsersIcon,
+			roles: ROLES_MANAGING_USERS
+		},
+		{
+			route: '/(app)/admin/klinik',
+			label: 'Klinik',
+			icon: Building2Icon,
+			roles: [ROLE.SUPERADMIN]
+		},
+		{
+			route: '/(app)/admin/audit',
+			label: 'Audit Log',
+			icon: ScrollTextIcon,
+			roles: [ROLE.SUPERADMIN]
+		}
+	] satisfies { route: PageRouteId; label: string; icon: unknown; roles: readonly Role[] | null }[];
+
+	const visibleNav = $derived(
+		NAV.filter((item) => !item.roles || item.roles.some((role) => data.roles.includes(role)))
+	);
+
+	// Menu aktif = rute menu terpanjang yang menjadi awalan rute saat ini (/stok vs /stok/permintaan).
+	const activeRoute = $derived.by(() => {
+		const current = page.route.id ?? '';
+		const matches = NAV.map((item) => item.route).filter(
+			(route) => current === route || (route !== '/(app)' && current.startsWith(`${route}/`))
+		);
+		return matches.sort((a, b) => b.length - a.length)[0];
+	});
+</script>
+
+<Sidebar.Provider>
+	<Sidebar.Root>
+		<Sidebar.Header>
+			<span class="px-2 py-1 text-sm font-semibold">Aplikasi IHC</span>
+		</Sidebar.Header>
+		<Sidebar.Content>
+			<Sidebar.Group>
+				<Sidebar.GroupContent>
+					<Sidebar.Menu>
+						{#each visibleNav as item (item.route)}
+							<Sidebar.MenuItem>
+								<Sidebar.MenuButton isActive={item.route === activeRoute}>
+									{#snippet child({ props })}
+										<a href={resolve(item.route)} {...props}>
+											<item.icon />
+											<span>{item.label}</span>
+										</a>
+									{/snippet}
+								</Sidebar.MenuButton>
+							</Sidebar.MenuItem>
+						{/each}
+					</Sidebar.Menu>
+				</Sidebar.GroupContent>
+			</Sidebar.Group>
+		</Sidebar.Content>
+		<Sidebar.Footer>
+			<div class="px-2 text-sm">
+				<p class="truncate font-medium">{data.user.name}</p>
+				<p class="truncate text-muted-foreground">{data.user.email}</p>
+			</div>
+			<form method="POST" action="/login?/keluar">
+				<Button type="submit" variant="ghost" class="w-full justify-start">
+					<LogOutIcon />
+					Keluar
+				</Button>
+			</form>
+		</Sidebar.Footer>
+	</Sidebar.Root>
+	<Sidebar.Inset>
+		<header class="flex h-12 items-center gap-2 border-b px-4 print:hidden">
+			<Sidebar.Trigger />
+		</header>
+		{#if navigating.to}
+			<div class="h-1 w-full animate-pulse bg-primary" role="status" aria-label="Memuat"></div>
+		{/if}
+		<main class="flex-1 p-6 print:p-0">
+			<div class="mx-auto w-full max-w-7xl">
+				{@render children()}
+			</div>
+		</main>
+	</Sidebar.Inset>
+</Sidebar.Provider>

@@ -8,3 +8,14 @@ bun.lockb
 # Miscellaneous
 /static/
 /drizzle/
+
+# Komponen shadcn-svelte hasil CLI
+/src/lib/components/ui/
+
+# Dokumen dikelola terpisah
+/docs/
+/CLAUDE.md
+/TECH.md
+
+# File runtime ekstensi editor, bukan kode proyek
+/.github/modernize/

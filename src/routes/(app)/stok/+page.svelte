@@ -1,0 +1,143 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import HistoryIcon from '@lucide/svelte/icons/history';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
+	import FilterSearch from '#lib/components/shared/filter-search.svelte';
+	import FilterSelect from '#lib/components/shared/filter-select.svelte';
+	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import PageHeader from '#lib/components/shared/page-header.svelte';
+	import SortHead from '#lib/components/shared/sort-head.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { NO_BATCH, STOCK_MANAGER_ROLES } from '#lib/features/inventory/constants.ts';
+	import { formatCalendarDate, formatNumber } from '#lib/format.ts';
+	import { SORT_BY } from '#lib/list-query.ts';
+	import { rowNumber } from '#lib/table-rows.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const canManage = $derived(STOCK_MANAGER_ROLES.some((role) => data.roles.includes(role)));
+	const locationId = $derived(data.location ? String(data.location.id) : '');
+	const locationOptions = $derived(
+		data.locations.map((location) => ({ value: String(location.id), label: location.name }))
+	);
+
+	function historyHref(itemId: number) {
+		const query = new URLSearchParams({ lokasi: locationId, item: String(itemId) });
+		return `${resolve('/(app)/stok/riwayat')}?${query}`;
+	}
+</script>
+
+<svelte:head>
+	<title>Stok · IHC</title>
+</svelte:head>
+
+<div class="space-y-4">
+	<PageHeader title="Stok" subtitle={data.location?.name}>
+		{#if canManage}
+			<Button href={resolve('/(app)/stok/menipis')} variant="outline">
+				<TriangleAlertIcon />
+				Stok Menipis
+			</Button>
+			<Button href={resolve('/(app)/stok/riwayat')} variant="outline">
+				<HistoryIcon />
+				Riwayat Stok
+			</Button>
+			<Button href={resolve('/(app)/stok/penyesuaian')}>
+				<PlusIcon />
+				Stok Awal dan Penyesuaian
+			</Button>
+		{/if}
+		{#if data.locations.length > 0}
+			<FilterMenu fields={['lokasi', 'cari']}>
+				{#if data.locations.length > 1}
+					<FilterSelect
+						name="lokasi"
+						label="Lokasi"
+						options={locationOptions}
+						selected={locationId}
+					/>
+				{/if}
+				<FilterSearch label="Kode atau nama item" />
+			</FilterMenu>
+		{/if}
+	</PageHeader>
+
+	{#if data.locations.length === 0}
+		<EmptyState title="Akun Anda belum ditugaskan ke klinik. Hubungi Admin IHC." />
+	{:else if data.total === 0}
+		<EmptyState title="Belum ada stok" />
+	{:else}
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<SortHead label="No." by={SORT_BY.NUMBER} sort={data.paging.sort} />
+					<Table.Head>Item</Table.Head>
+					<Table.Head>Saldo</Table.Head>
+					<Table.Head>Batch dan kedaluwarsa</Table.Head>
+					{#if canManage}<Table.Head>Aksi</Table.Head>{/if}
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each data.rows as row, index (row.itemId)}
+					<Table.Row>
+						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
+						<Table.Cell>
+							<p class="font-medium">{row.name}</p>
+							<p class="font-mono text-xs text-muted-foreground">{row.code}</p>
+							{#if !row.isActive}
+								<Badge variant="secondary">Nonaktif</Badge>
+							{/if}
+						</Table.Cell>
+						<Table.Cell>
+							<p>{formatNumber(row.qty)} {row.baseUnitName}</p>
+							{#if row.minQty !== null}
+								<p class="text-xs text-muted-foreground">min {formatNumber(row.minQty)}</p>
+							{/if}
+							{#if row.isLow}
+								<Badge variant="destructive">Menipis</Badge>
+							{/if}
+						</Table.Cell>
+						<Table.Cell>
+							<ul class="space-y-1 text-sm">
+								{#each row.batches as batch (batch.batchId)}
+									<li class="flex flex-wrap items-center justify-center gap-2">
+										{#if batch.batchNumber === NO_BATCH}
+											<span class="text-muted-foreground">Tanpa batch</span>
+										{:else}
+											<span class="font-mono">{batch.batchNumber}</span>
+											<span class="text-muted-foreground">
+												ED {batch.expiresOn ? formatCalendarDate(batch.expiresOn) : '-'}
+											</span>
+										{/if}
+										<span>{formatNumber(batch.qty)}</span>
+										{#if batch.isExpired}
+											<Badge variant="destructive">Kedaluwarsa</Badge>
+										{/if}
+									</li>
+								{:else}
+									<li class="text-muted-foreground">Habis</li>
+								{/each}
+							</ul>
+						</Table.Cell>
+						{#if canManage}
+							<Table.Cell>
+								<Button href={historyHref(row.itemId)} variant="outline" size="sm">
+									<HistoryIcon />
+									Riwayat
+								</Button>
+							</Table.Cell>
+						{/if}
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+
+		<ListPagination total={data.total} paging={data.paging} />
+	{/if}
+</div>

@@ -1,0 +1,453 @@
+import { and, asc, count, desc, eq, gt, inArray, like, or, sql, type SQL } from 'drizzle-orm';
+import type { DateRange, ListWindow } from '#lib/list-query.ts';
+import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
+import { timeInRange } from '#lib/server/db/date-range.ts';
+import { caseById } from '#lib/server/db/case-by-id.ts';
+import { containsPattern } from '#lib/server/db/like.ts';
+import {
+	clinics,
+	inventoryBalances,
+	inventoryBatches,
+	inventoryItems,
+	inventoryLedger,
+	inventoryLocations,
+	stockMinimums,
+	units,
+	user
+} from '#lib/server/db/schema/index.ts';
+import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
+import { LOCATION_KIND, type LocationKind } from './constants.ts';
+
+export type BalanceKey = { locationId: number; itemId: number; batchId: number };
+
+export type LedgerRow = BalanceKey & {
+	qtyDelta: number;
+	txnType: string;
+	referenceType: string | null;
+	referenceId: number | null;
+	reason: string | null;
+	actorUserId: string;
+};
+
+// ---- Lokasi
+
+export async function insertLocation(
+	db: DbOrTx,
+	values: { kind: LocationKind; clinicId: number | null }
+) {
+	const [row] = await db.insert(inventoryLocations).values(values).$returningId();
+	if (!row) throw new Error('Insert inventory_locations tidak mengembalikan id');
+	return row.id;
+}
+
+const locationColumns = {
+	id: inventoryLocations.id,
+	kind: inventoryLocations.kind,
+	clinicId: inventoryLocations.clinicId,
+	companyId: clinics.companyId,
+	companyName: clinics.companyName,
+	clinicName: clinics.name
+};
+
+// companyIds null = semua lokasi (role global). Gudang CAM hanya ikut untuk role global.
+export async function listLocations(db: DbOrTx, filter: { companyIds: string[] | null }) {
+	if (filter.companyIds?.length === 0) return [];
+	return db
+		.select(locationColumns)
+		.from(inventoryLocations)
+		.leftJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
+		.where(filter.companyIds ? inArray(clinics.companyId, filter.companyIds) : undefined)
+		.orderBy(asc(inventoryLocations.kind), asc(clinics.name));
+}
+
+export async function findLocationById(db: DbOrTx, locationId: number) {
+	const [row] = await db
+		.select(locationColumns)
+		.from(inventoryLocations)
+		.leftJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
+		.where(eq(inventoryLocations.id, locationId));
+	return row;
+}
+
+export async function findWarehouseId(db: DbOrTx) {
+	const [row] = await db
+		.select({ id: inventoryLocations.id })
+		.from(inventoryLocations)
+		.where(eq(inventoryLocations.kind, LOCATION_KIND.CAM_WAREHOUSE))
+		.orderBy(asc(inventoryLocations.id))
+		.limit(1);
+	return row?.id;
+}
+
+export async function findClinicLocationId(db: DbOrTx, clinicId: number) {
+	const [row] = await db
+		.select({ id: inventoryLocations.id })
+		.from(inventoryLocations)
+		.where(eq(inventoryLocations.clinicId, clinicId));
+	return row?.id;
+}
+
+// ---- Batch
+
+export type BatchInput = { itemId: number; batchNumber: string; expiresOn: string | null };
+
+// Batch yang sudah ada tidak diubah: kedaluwarsanya dibandingkan oleh pemanggil.
+export async function insertMissingBatches(tx: Tx, batches: BatchInput[]) {
+	if (batches.length === 0) return;
+	await tx
+		.insert(inventoryBatches)
+		.values(batches)
+		.onDuplicateKeyUpdate({ set: { id: sql`${inventoryBatches.id}` } });
+}
+
+export async function selectBatches(db: DbOrTx, keys: { itemId: number; batchNumber: string }[]) {
+	if (keys.length === 0) return [];
+	return db
+		.select({
+			id: inventoryBatches.id,
+			itemId: inventoryBatches.itemId,
+			batchNumber: inventoryBatches.batchNumber,
+			expiresOn: inventoryBatches.expiresOn
+		})
+		.from(inventoryBatches)
+		.where(
+			sql`(${inventoryBatches.itemId}, ${inventoryBatches.batchNumber}) in (${sql.join(
+				keys.map((key) => sql`(${key.itemId}, ${key.batchNumber})`),
+				sql`, `
+			)})`
+		);
+}
+
+export async function selectBatchesByIds(db: DbOrTx, batchIds: number[]) {
+	if (batchIds.length === 0) return [];
+	return db
+		.select({
+			id: inventoryBatches.id,
+			itemId: inventoryBatches.itemId,
+			batchNumber: inventoryBatches.batchNumber,
+			expiresOn: inventoryBatches.expiresOn
+		})
+		.from(inventoryBatches)
+		.where(inArray(inventoryBatches.id, batchIds));
+}
+
+// ---- Saldo dan ledger (hanya dipanggil dari ledger.server.ts)
+
+function balanceKeyIn(keys: BalanceKey[]) {
+	return sql`(${inventoryBalances.locationId}, ${inventoryBalances.itemId}, ${inventoryBalances.batchId}) in (${sql.join(
+		keys.map((key) => sql`(${key.locationId}, ${key.itemId}, ${key.batchId})`),
+		sql`, `
+	)})`;
+}
+
+// Kunci harus sudah terurut, supaya urutan lock antar-transaksi selalu sama.
+export async function ensureBalanceRows(tx: Tx, keys: BalanceKey[]) {
+	await tx
+		.insert(inventoryBalances)
+		.values(keys.map((key) => ({ ...key, qty: 0 })))
+		.onDuplicateKeyUpdate({ set: { id: sql`${inventoryBalances.id}` } });
+}
+
+export async function lockBalances(tx: Tx, keys: BalanceKey[]) {
+	return tx
+		.select({
+			id: inventoryBalances.id,
+			locationId: inventoryBalances.locationId,
+			itemId: inventoryBalances.itemId,
+			batchId: inventoryBalances.batchId,
+			qty: inventoryBalances.qty
+		})
+		.from(inventoryBalances)
+		.where(balanceKeyIn(keys))
+		.orderBy(
+			asc(inventoryBalances.locationId),
+			asc(inventoryBalances.itemId),
+			asc(inventoryBalances.batchId)
+		)
+		.for('update');
+}
+
+export async function insertLedgerRows(tx: Tx, rows: LedgerRow[]) {
+	await tx.insert(inventoryLedger).values(rows);
+}
+
+export async function updateBalanceQuantities(tx: Tx, rows: { id: number; qty: number }[]) {
+	await tx
+		.update(inventoryBalances)
+		.set({ qty: caseById(inventoryBalances.id, rows) })
+		.where(
+			inArray(
+				inventoryBalances.id,
+				rows.map((row) => row.id)
+			)
+		);
+}
+
+// ---- Baca stok
+
+export type BatchStockRow = {
+	itemId: number;
+	batchId: number;
+	batchNumber: string;
+	expiresOn: string | null;
+	qty: number;
+};
+
+export async function listBatchStock(
+	db: DbOrTx,
+	locationId: number,
+	itemIds: number[]
+): Promise<BatchStockRow[]> {
+	if (itemIds.length === 0) return [];
+	return db
+		.select({
+			itemId: inventoryBalances.itemId,
+			batchId: inventoryBalances.batchId,
+			batchNumber: inventoryBatches.batchNumber,
+			expiresOn: inventoryBatches.expiresOn,
+			qty: inventoryBalances.qty
+		})
+		.from(inventoryBalances)
+		.innerJoin(inventoryBatches, eq(inventoryBatches.id, inventoryBalances.batchId))
+		.where(
+			and(
+				eq(inventoryBalances.locationId, locationId),
+				inArray(inventoryBalances.itemId, itemIds),
+				gt(inventoryBalances.qty, 0)
+			)
+		)
+		.orderBy(
+			asc(inventoryBalances.itemId),
+			sql`${inventoryBatches.expiresOn} is null`,
+			asc(inventoryBatches.expiresOn),
+			asc(inventoryBalances.batchId)
+		);
+}
+
+// Semua batch bersaldo di satu lokasi beserta item-nya, untuk memilih stok yang dikeluarkan (retur).
+export async function listLocationBatches(db: DbOrTx, locationId: number) {
+	return db
+		.select({
+			itemId: inventoryItems.id,
+			itemCode: inventoryItems.code,
+			itemName: inventoryItems.name,
+			baseUnitName: units.name,
+			batchId: inventoryBalances.batchId,
+			batchNumber: inventoryBatches.batchNumber,
+			expiresOn: inventoryBatches.expiresOn,
+			qty: inventoryBalances.qty
+		})
+		.from(inventoryBalances)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.innerJoin(inventoryBatches, eq(inventoryBatches.id, inventoryBalances.batchId))
+		.where(and(eq(inventoryBalances.locationId, locationId), gt(inventoryBalances.qty, 0)))
+		.orderBy(
+			asc(inventoryItems.name),
+			asc(inventoryBatches.expiresOn),
+			asc(inventoryBalances.batchId)
+		);
+}
+
+export type StockListFilter = { locationId: number; search: string };
+
+const STOCK_ORDER: SortOptions = {
+	no: [
+		[inventoryItems.name, asc],
+		[inventoryItems.id, asc]
+	]
+};
+
+function stockSearch(search: string): SQL | undefined {
+	if (!search) return undefined;
+	const pattern = containsPattern(search);
+	return or(like(inventoryItems.name, pattern), like(inventoryItems.code, pattern));
+}
+
+const totalQty = sql<number>`cast(sum(${inventoryBalances.qty}) as signed)`.mapWith(Number);
+
+export async function listStock(db: DbOrTx, filter: StockListFilter & ListWindow) {
+	return db
+		.select({
+			itemId: inventoryItems.id,
+			code: inventoryItems.code,
+			name: inventoryItems.name,
+			itemType: inventoryItems.itemType,
+			isActive: inventoryItems.isActive,
+			baseUnitName: units.name,
+			qty: totalQty,
+			minQty: stockMinimums.minQty
+		})
+		.from(inventoryBalances)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.leftJoin(
+			stockMinimums,
+			and(
+				eq(stockMinimums.locationId, inventoryBalances.locationId),
+				eq(stockMinimums.itemId, inventoryBalances.itemId)
+			)
+		)
+		.where(and(eq(inventoryBalances.locationId, filter.locationId), stockSearch(filter.search)))
+		.groupBy(inventoryItems.id, units.name, stockMinimums.minQty)
+		.orderBy(...sortOrder(STOCK_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countStock(db: DbOrTx, filter: StockListFilter) {
+	const [row] = await db
+		.select({ total: sql<number>`count(distinct ${inventoryBalances.itemId})`.mapWith(Number) })
+		.from(inventoryBalances)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
+		.where(and(eq(inventoryBalances.locationId, filter.locationId), stockSearch(filter.search)));
+	return row?.total ?? 0;
+}
+
+// ---- Riwayat ledger
+
+export type LedgerListFilter = { locationIds: number[]; itemId: number | null; range: DateRange };
+
+function ledgerCondition(filter: LedgerListFilter) {
+	return and(
+		inArray(inventoryLedger.locationId, filter.locationIds),
+		filter.itemId ? eq(inventoryLedger.itemId, filter.itemId) : undefined,
+		timeInRange(inventoryLedger.createdAt, filter.range)
+	);
+}
+
+// Append-only, jadi urutan id sama dengan urutan waktu.
+const LEDGER_ORDER: SortOptions = {
+	no: [[inventoryLedger.id, desc]],
+	tanggal: [[inventoryLedger.id, asc]]
+};
+
+export async function listLedger(db: DbOrTx, filter: LedgerListFilter & ListWindow) {
+	return db
+		.select({
+			id: inventoryLedger.id,
+			createdAt: inventoryLedger.createdAt,
+			locationId: inventoryLedger.locationId,
+			itemCode: inventoryItems.code,
+			itemName: inventoryItems.name,
+			baseUnitName: units.name,
+			batchNumber: inventoryBatches.batchNumber,
+			qtyDelta: inventoryLedger.qtyDelta,
+			txnType: inventoryLedger.txnType,
+			referenceType: inventoryLedger.referenceType,
+			referenceId: inventoryLedger.referenceId,
+			reason: inventoryLedger.reason,
+			actorName: user.name
+		})
+		.from(inventoryLedger)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryLedger.itemId))
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.innerJoin(inventoryBatches, eq(inventoryBatches.id, inventoryLedger.batchId))
+		.innerJoin(user, eq(user.id, inventoryLedger.actorUserId))
+		.where(ledgerCondition(filter))
+		.orderBy(...sortOrder(LEDGER_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countLedger(db: DbOrTx, filter: LedgerListFilter) {
+	const [row] = await db
+		.select({ total: count() })
+		.from(inventoryLedger)
+		.where(ledgerCondition(filter));
+	return row?.total ?? 0;
+}
+
+// ---- Stok minimum dan stok menipis
+
+export async function findMinimum(db: DbOrTx, itemId: number, locationId: number) {
+	const [row] = await db
+		.select({ minQty: stockMinimums.minQty })
+		.from(stockMinimums)
+		.where(and(eq(stockMinimums.itemId, itemId), eq(stockMinimums.locationId, locationId)));
+	return row?.minQty;
+}
+
+export async function upsertMinimum(
+	db: DbOrTx,
+	values: { itemId: number; locationId: number; minQty: number }
+) {
+	await db
+		.insert(stockMinimums)
+		.values(values)
+		.onDuplicateKeyUpdate({ set: { minQty: values.minQty } });
+}
+
+export async function listMinimumsForItem(db: DbOrTx, itemId: number) {
+	return db
+		.select({ locationId: stockMinimums.locationId, minQty: stockMinimums.minQty })
+		.from(stockMinimums)
+		.where(eq(stockMinimums.itemId, itemId));
+}
+
+export async function listMinimumItemIds(db: DbOrTx, locationId: number) {
+	const rows = await db
+		.select({ itemId: stockMinimums.itemId })
+		.from(stockMinimums)
+		.where(eq(stockMinimums.locationId, locationId));
+	return rows.map((row) => row.itemId);
+}
+
+// Saldo 0 tanpa baris saldo tetap dihitung lewat LEFT JOIN, supaya item yang habis ikut muncul (AC-INV-02).
+// locationIds null = semua lokasi.
+function lowStockQuery(db: DbOrTx, locationIds: number[] | null) {
+	const qty = sql<number>`cast(coalesce(sum(${inventoryBalances.qty}), 0) as signed)`.mapWith(
+		Number
+	);
+	return db
+		.select({
+			locationId: stockMinimums.locationId,
+			itemId: stockMinimums.itemId,
+			code: inventoryItems.code,
+			name: inventoryItems.name,
+			// Diberi alias karena countLowStock memakai query ini sebagai tabel turunan, yang tidak boleh punya dua kolom `name`.
+			baseUnitName: sql<string>`${units.name}`.as('base_unit_name'),
+			minQty: stockMinimums.minQty,
+			qty
+		})
+		.from(stockMinimums)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, stockMinimums.itemId))
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.leftJoin(
+			inventoryBalances,
+			and(
+				eq(inventoryBalances.locationId, stockMinimums.locationId),
+				eq(inventoryBalances.itemId, stockMinimums.itemId)
+			)
+		)
+		.where(
+			and(
+				eq(inventoryItems.isActive, true),
+				locationIds ? inArray(stockMinimums.locationId, locationIds) : undefined
+			)
+		)
+		.groupBy(stockMinimums.id, inventoryItems.id, units.name)
+		.having(sql`coalesce(sum(${inventoryBalances.qty}), 0) < ${stockMinimums.minQty}`);
+}
+
+const LOW_STOCK_ORDER: SortOptions = {
+	no: [
+		[stockMinimums.locationId, asc],
+		[inventoryItems.name, asc],
+		[stockMinimums.id, asc]
+	]
+};
+
+export async function listLowStock(db: DbOrTx, filter: { locationIds: number[] } & ListWindow) {
+	return lowStockQuery(db, filter.locationIds)
+		.orderBy(...sortOrder(LOW_STOCK_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countLowStock(db: DbOrTx, locationIds: number[] | null) {
+	const [row] = await db
+		.select({ total: count() })
+		.from(lowStockQuery(db, locationIds).as('low_stock'));
+	return row?.total ?? 0;
+}

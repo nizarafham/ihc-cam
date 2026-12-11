@@ -1,12 +1,12 @@
 import { error, redirect } from '@sveltejs/kit';
-import type { Role } from '#lib/features/account/constants';
+import type { Role } from '#lib/features/account/constants.ts';
 import {
 	companyFilterOf,
 	grantCoversCompany,
 	grantsForRoles,
 	type CompanyFilter,
 	type Grant
-} from '#lib/features/account/grants';
+} from '#lib/features/account/grants.ts';
 
 export type Actor = { userId: string; grants: Grant[] };
 

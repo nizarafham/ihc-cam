@@ -1,4 +1,4 @@
-import { GRANTABLE_ROLES, ROLE_SCOPE_KIND, ROLES, SCOPE_KIND, type Role } from './constants';
+import { GRANTABLE_ROLES, ROLE_SCOPE_KIND, ROLES, SCOPE_KIND, type Role } from './constants.ts';
 
 export type Grant =
 	| { role: Role; kind: typeof SCOPE_KIND.GLOBAL }
@@ -56,6 +56,11 @@ export function grantAllowingGrant(
 		if (targetIsGlobal) return grant.kind === SCOPE_KIND.GLOBAL;
 		return companyId !== null && grantCoversCompany(grant, companyId);
 	});
+}
+
+export function grantableRoles(grants: readonly Grant[]): Role[] {
+	const roles = new Set(grants.flatMap((grant) => GRANTABLE_ROLES[grant.role]));
+	return ROLES.filter((role) => roles.has(role));
 }
 
 // Pemberi boleh mengelola user target hanya jika setiap akses target bisa ia berikan sendiri.

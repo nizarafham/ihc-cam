@@ -1,15 +1,22 @@
-import type { User, Session } from 'better-auth';
+import type { Session } from 'better-auth';
+import type { Grant } from '#lib/features/account/grants.ts';
 
-// See https://svelte.dev/docs/kit/types#app.d.ts
-// for information about these interfaces
 declare global {
 	namespace App {
-		interface Locals { user?: User; session?: Session }
+		type AuthUser = {
+			id: string;
+			name: string;
+			email: string;
+			isActive: boolean;
+		};
 
-		// interface Error {}
-		// interface PageData {}
-		// interface PageState {}
-		// interface Platform {}
+		interface Locals {
+			user?: AuthUser;
+			session?: Session;
+			// Dimuat sekali per request di hooks.server.ts. Kosong untuk tamu.
+			grants: Grant[];
+			requestId: string;
+		}
 	}
 }
 

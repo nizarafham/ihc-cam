@@ -1,0 +1,33 @@
+import { expect, type Page } from '@playwright/test';
+
+const SEED_PASSWORD = process.env.SEED_PASSWORD ?? '';
+
+export async function submitLogin(page: Page, email: string, password = SEED_PASSWORD) {
+	await page.goto('/login');
+	await page.getByLabel('Email').fill(email);
+	await page.getByLabel('Password').fill(password);
+	await page.getByRole('button', { name: 'Masuk' }).click();
+}
+
+export async function login(page: Page, email: string) {
+	await submitLogin(page, email);
+	await expect(page.getByRole('heading', { name: /^Selamat datang/ })).toBeVisible();
+}
+
+// Mengisi sebelum hidrasi selesai akan ditimpa nilai awal, dan klik sebelum itu tidak direspons.
+export async function open(page: Page, path: string) {
+	await page.goto(path);
+	await page.waitForLoadState('networkidle');
+}
+
+// Href dari resolve() bisa relatif saat SSR, jadi URL dibaca setelah navigasi.
+export async function openUser(page: Page, email: string) {
+	await page.goto(`/admin/pengguna?cari=${encodeURIComponent(email)}`);
+	await page
+		.getByRole('row')
+		.filter({ hasText: email })
+		.getByRole('link', { name: 'Lihat' })
+		.click();
+	await expect(page).toHaveTitle(/ · Pengguna · IHC$/);
+	return new URL(page.url()).pathname;
+}

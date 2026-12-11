@@ -1,0 +1,99 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import PlayIcon from '@lucide/svelte/icons/play';
+	import { untrack } from 'svelte';
+	import { superForm } from 'sveltekit-superforms';
+	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import ActionButton from '#lib/components/shared/action-button.svelte';
+	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import PageHeader from '#lib/components/shared/page-header.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Form from '#lib/components/ui/form/index.js';
+	import VisitTable from '#lib/features/encounter/components/visit-table.svelte';
+	import PatientFields from '#lib/features/patient/components/patient-fields.svelte';
+	import { CLINICAL_ROLES, SEX_LABEL, type Sex } from '#lib/features/patient/constants.ts';
+	import { patientSchema } from '#lib/features/patient/schema.ts';
+	import { formatCalendarDate } from '#lib/format.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const form = superForm(
+		untrack(() => data.form),
+		{ validators: zod4Client(patientSchema), resetForm: false }
+	);
+	const { form: formData, enhance, message, submitting } = form;
+
+	const patient = $derived(data.patient);
+	const canEdit = $derived(CLINICAL_ROLES.some((role) => data.roles.includes(role)));
+	const biodata = $derived([
+		{ label: 'NIK karyawan', value: patient.employeeNumber },
+		{ label: 'Tanggal lahir', value: formatCalendarDate(patient.birthDate) },
+		{ label: 'Jenis kelamin', value: SEX_LABEL[patient.sex as Sex] },
+		{ label: 'Bagian', value: patient.department },
+		{ label: 'Email', value: patient.email }
+	]);
+</script>
+
+<svelte:head>
+	<title>Pasien #{patient.id} · IHC</title>
+</svelte:head>
+
+<div class="space-y-6" data-sveltekit-preload-data="false">
+	<PageHeader
+		title={patient.name}
+		subtitle={patient.clinicName}
+		back={{ href: resolve('/(app)/kunjungan'), label: 'Kunjungan' }}
+	>
+		{#if canEdit}
+			<ActionButton
+				action="{resolve('/(app)/kunjungan/baru')}?/mulai"
+				fields={{ patientId: patient.id }}
+			>
+				<PlayIcon />
+				Mulai Kunjungan
+			</ActionButton>
+		{/if}
+	</PageHeader>
+
+	<Card.Root class="mx-auto max-w-3xl">
+		<Card.Header><Card.Title>Biodata</Card.Title></Card.Header>
+		<Card.Content>
+			{#if canEdit}
+				<form method="POST" action="?/simpan" class="space-y-4" use:enhance>
+					{#if $message}
+						<Alert.Root>
+							<Alert.Description>{$message}</Alert.Description>
+						</Alert.Root>
+					{/if}
+					<input type="hidden" name="companyId" value={$formData.companyId} />
+					<PatientFields {form} />
+					<Form.Button disabled={$submitting}>
+						{$submitting ? 'Menyimpan...' : 'Simpan biodata'}
+					</Form.Button>
+				</form>
+			{:else}
+				<dl class="grid gap-4 text-sm sm:grid-cols-2">
+					{#each biodata as row (row.label)}
+						<div>
+							<dt class="text-muted-foreground">{row.label}</dt>
+							<dd>{row.value ?? '-'}</dd>
+						</div>
+					{/each}
+				</dl>
+			{/if}
+		</Card.Content>
+	</Card.Root>
+
+	<div class="space-y-4">
+		<h2 class="text-lg font-semibold">Kunjungan</h2>
+		{#if data.history.total === 0}
+			<EmptyState title="Belum ada kunjungan" />
+		{:else}
+			<VisitTable visits={data.history.visits} total={data.history.total} paging={data.paging} />
+			<ListPagination total={data.history.total} paging={data.paging} />
+		{/if}
+	</div>
+</div>

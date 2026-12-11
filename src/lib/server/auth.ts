@@ -4,9 +4,9 @@ import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { eq } from 'drizzle-orm';
-import { authOptions } from './auth-options';
-import { db } from './db';
-import * as authSchema from './db/schema/auth';
+import { authOptions } from './auth-options.ts';
+import { db } from './db/index.ts';
+import * as authSchema from './db/schema/auth.ts';
 
 export const auth = betterAuth({
 	...authOptions,

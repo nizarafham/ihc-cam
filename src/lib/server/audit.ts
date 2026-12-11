@@ -1,5 +1,8 @@
-import type { DbOrTx } from './db';
-import { auditLogs } from './db/schema';
+import type { Actor } from './authz.ts';
+import type { DbOrTx } from './db/create-db.ts';
+import { auditLogs } from './db/schema/index.ts';
+
+export type RequestContext = { requestId: string };
 
 export type AuditEntry = {
 	actorUserId: string | null;
@@ -30,4 +33,13 @@ export async function recordAudit(db: DbOrTx, entry: AuditEntry): Promise<void> 
 		reason: entry.reason ?? null,
 		requestId: entry.requestId ?? null
 	});
+}
+
+// Role yang dicatat adalah role pertama dari grant yang dipakai aksi (sudah disaring requireRole).
+export function auditActor(actor: Actor, context: RequestContext) {
+	return {
+		actorUserId: actor.userId,
+		actorRole: actor.grants[0]?.role ?? null,
+		requestId: context.requestId
+	};
 }

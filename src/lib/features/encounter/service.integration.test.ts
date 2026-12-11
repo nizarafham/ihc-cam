@@ -1,0 +1,624 @@
+import { and, eq } from 'drizzle-orm';
+import { describe, expect, it, vi } from 'vitest';
+import { addDays, todayInJakarta } from '#lib/dates.ts';
+import { ROLE } from '#lib/features/account/constants.ts';
+import {
+	AUDIT_ACTION as PATIENT_AUDIT_ACTION,
+	PATIENT_SEARCH_LIMIT,
+	SEX
+} from '#lib/features/patient/constants.ts';
+import { patientSchema } from '#lib/features/patient/schema.ts';
+import {
+	DuplicatePatientError,
+	getPatient,
+	updatePatient
+} from '#lib/features/patient/service.server.ts';
+import type { Actor } from '#lib/server/authz.ts';
+import type { Tx } from '#lib/server/db/create-db.ts';
+import {
+	auditLogs,
+	followUpRecords,
+	ihcEncounters,
+	patients
+} from '#lib/server/db/schema/index.ts';
+import { insertTestActor, insertTestClinic, TEST_LIST } from '#lib/server/db/test/fixtures.ts';
+import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
+import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
+import { saveAssessment } from './assessment.server.ts';
+import { AUDIT_ACTION, ENCOUNTER_STATUS, FOLLOW_UP_STATUS, OUTCOME } from './constants.ts';
+import { saveSoap } from './examination.server.ts';
+import { cancelFollowUp, listOpenFollowUps } from './follow-up.server.ts';
+import { addAddendum, addProgressNote } from './note.server.ts';
+import { assessmentSchema, soapSchema } from './schema.ts';
+import {
+	getEncounter,
+	listPatientVisits,
+	listQueue,
+	listVisitHistory,
+	registerAndStartVisit,
+	searchPatientsForVisit,
+	startVisit
+} from './service.server.ts';
+import { finishEncounter, moveEncounter } from './status.server.ts';
+
+vi.mock('#lib/server/db/index.ts', async () => {
+	const { serviceDb } = await import('#lib/server/db/test/test-db.ts');
+	return { db: serviceDb };
+});
+
+const context = { requestId: 'test' };
+const HISTORY_QUERY = { ...TEST_LIST, search: '' };
+
+function patientInput(companyId: string, overrides: Record<string, unknown> = {}) {
+	return patientSchema.parse({
+		companyId,
+		employeeNumber: 'EMP-T1',
+		name: 'PASIEN TEST',
+		birthDate: '1990-01-15',
+		sex: SEX.MALE,
+		department: 'Produksi',
+		...overrides
+	});
+}
+
+const ASSESSMENT = assessmentSchema.parse({
+	triage: 'GREEN',
+	chiefComplaint: 'Pusing',
+	systolic: 120,
+	diastolic: 80,
+	temperature: 36.7
+});
+
+const SOAP = soapSchema.parse({
+	subjective: 'Pusing sejak pagi',
+	objective: 'Keadaan umum baik',
+	assessment: 'Tension type headache',
+	plan: 'Istirahat dan obat',
+	diagnoses: [{ kind: 'PRIMARY', icd10Code: 'G44.2', name: 'Tension-type headache' }]
+});
+
+const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Boleh kembali bekerja', dueOn: '' };
+
+async function setup(tx: Tx, companyId = 'CMP-ENC') {
+	await insertTestClinic(tx, companyId);
+	const nurse = await insertTestActor(tx, ROLE.NURSE, companyId);
+	const doctor = await insertTestActor(tx, ROLE.DOCTOR, companyId);
+	const encounterId = await registerAndStartVisit(nurse, patientInput(companyId), context);
+	return { companyId, nurse, doctor, encounterId };
+}
+
+function move(actor: Actor, encounterId: number, to: Parameters<typeof moveEncounter>[2]['to']) {
+	return moveEncounter(actor, encounterId, { to, reason: 'catatan test' }, context);
+}
+
+// Perawat mengirim, dokter memeriksa dan mengisi SOAP.
+async function examine(s: Awaited<ReturnType<typeof setup>>) {
+	await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
+	await move(s.nurse, s.encounterId, ENCOUNTER_STATUS.WAITING_DOCTOR);
+	await move(s.doctor, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
+	await saveSoap(s.doctor, s.encounterId, SOAP, context);
+}
+
+async function detail(actor: Actor, encounterId: number) {
+	return getEncounter(actor, encounterId, context);
+}
+
+describe('kunjungan tanpa dokter (D-67)', () => {
+	it('perawat mendaftarkan, mengisi asesmen, lalu menyelesaikan dengan waktu mulai dan selesai', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+
+			const { encounter, assessment, events, permissions } = await detail(s.nurse, s.encounterId);
+			expect(encounter).toMatchObject({
+				status: ENCOUNTER_STATUS.FINISHED,
+				outcome: OUTCOME.DISCHARGED,
+				department: 'Produksi',
+				doctorId: null
+			});
+			expect(encounter.endedAt?.getTime()).toBeGreaterThanOrEqual(encounter.checkedInAt.getTime());
+			expect(assessment).toMatchObject({ systolic: 120, temperature: '36.7' });
+			expect(events.map((event) => event.toStatus)).toEqual([
+				ENCOUNTER_STATUS.IN_NURSING,
+				ENCOUNTER_STATUS.FINISHED
+			]);
+			expect(permissions).toMatchObject({ canEditAssessment: false, canAddendum: true });
+		});
+	});
+
+	it('kunjungan kedua untuk pasien yang sama ditolak selama yang pertama berjalan', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			const start = () => startVisit(s.nurse, { patientId: encounter.patientId }, context);
+			await expect(start()).rejects.toThrow(/masih punya kunjungan/);
+
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+			expect(await start()).toBeGreaterThan(s.encounterId);
+		});
+	});
+
+	it('mengirim ke dokter tanpa asesmen ditolak', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await expect(move(s.nurse, s.encounterId, ENCOUNTER_STATUS.WAITING_DOCTOR)).rejects.toThrow(
+				/Isi asesmen dulu/
+			);
+		});
+	});
+
+	it('membatalkan wajib dengan catatan', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const cancel = (reason: string) =>
+				moveEncounter(s.nurse, s.encounterId, { to: ENCOUNTER_STATUS.CANCELLED, reason }, context);
+			await expect(cancel('')).rejects.toThrow(ValidationError);
+			await cancel('Pasien pergi');
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			expect(encounter).toMatchObject({ status: 'CANCELLED', closingNote: 'Pasien pergi' });
+			expect(encounter.endedAt).not.toBeNull();
+		});
+	});
+});
+
+describe('kunjungan dengan dokter', () => {
+	it('dokter menyelesaikan setelah SOAP dan diagnosis utama terisi (D-63)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
+			await move(s.nurse, s.encounterId, ENCOUNTER_STATUS.WAITING_DOCTOR);
+			await move(s.doctor, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
+			const finish = () => finishEncounter(s.doctor, s.encounterId, FINISH, context);
+
+			await expect(finish()).rejects.toThrow(/SOAP/);
+			await saveSoap(s.doctor, s.encounterId, { ...SOAP, diagnoses: [] }, context);
+			await expect(finish()).rejects.toThrow(/ICD-10/);
+			await saveSoap(s.doctor, s.encounterId, SOAP, context);
+			await finish();
+
+			const result = await detail(s.doctor, s.encounterId);
+			expect(result.encounter.status).toBe(ENCOUNTER_STATUS.FINISHED);
+			expect(result.diagnoses).toHaveLength(1);
+			expect(result.durations.firstConsultationMs).not.toBeNull();
+		});
+	});
+
+	it('perawat ditolak menyelesaikan kunjungan yang sudah diperiksa dokter', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await examine(s);
+			await expect(finishEncounter(s.nurse, s.encounterId, FINISH, context)).rejects.toThrow(
+				ConflictError
+			);
+			await move(s.doctor, s.encounterId, ENCOUNTER_STATUS.IN_NURSING);
+			await expect(finishEncounter(s.nurse, s.encounterId, FINISH, context)).rejects.toThrow(
+				ConflictError
+			);
+			await expect(move(s.nurse, s.encounterId, ENCOUNTER_STATUS.CANCELLED)).rejects.toThrow(
+				ConflictError
+			);
+		});
+	});
+
+	it('observasi membuat kunjungan tetap berjalan sampai dokter memutuskan (AC-22)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await examine(s);
+			await move(s.doctor, s.encounterId, ENCOUNTER_STATUS.OBSERVATION);
+			await expect(finishEncounter(s.doctor, s.encounterId, FINISH, context)).rejects.toThrow(
+				ConflictError
+			);
+			await addProgressNote(s.nurse, s.encounterId, { text: 'Keluhan berkurang' }, context);
+			const observing = await detail(s.doctor, s.encounterId);
+			expect(observing.encounter.endedAt).toBeNull();
+			expect(observing.durations.observationMs).not.toBeNull();
+			expect(observing.notes).toMatchObject([{ kind: 'PROGRESS', text: 'Keluhan berkurang' }]);
+
+			await move(s.doctor, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
+			await finishEncounter(s.doctor, s.encounterId, FINISH, context);
+		});
+	});
+
+	it('dokter mengubah asesmen yang sudah dikirim, nilai lama dan baru tercatat (D-60)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
+			await move(s.nurse, s.encounterId, ENCOUNTER_STATUS.WAITING_DOCTOR);
+			const changed = { ...ASSESSMENT, systolic: 140 };
+			await expect(saveAssessment(s.nurse, s.encounterId, changed, context)).rejects.toThrow(
+				ConflictError
+			);
+			await saveAssessment(s.doctor, s.encounterId, changed, context);
+
+			const [log] = await tx
+				.select({ before: auditLogs.before, after: auditLogs.after })
+				.from(auditLogs)
+				.where(
+					and(
+						eq(auditLogs.action, AUDIT_ACTION.ASSESSMENT_SAVED),
+						eq(auditLogs.actorUserId, s.doctor.userId)
+					)
+				);
+			expect(log).toMatchObject({ before: { systolic: 120 }, after: { systolic: 140 } });
+		});
+	});
+
+	it('dokter lain mengambil alih dalam kunjungan yang sama (AC-IHC-09)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await examine(s);
+			const other = await insertTestActor(tx, ROLE.DOCTOR, s.companyId);
+			await expect(saveSoap(other, s.encounterId, SOAP, context)).rejects.toThrow(ConflictError);
+			await move(other, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
+			await saveSoap(other, s.encounterId, SOAP, context);
+			await expect(saveSoap(s.doctor, s.encounterId, SOAP, context)).rejects.toThrow(ConflictError);
+			await finishEncounter(other, s.encounterId, FINISH, context);
+			const { encounter } = await detail(other, s.encounterId);
+			expect(encounter.doctorId).toBe(other.userId);
+		});
+	});
+
+	it('dokter menangani darurat tanpa asesmen (D-64)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await move(s.doctor, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
+			await saveSoap(s.doctor, s.encounterId, SOAP, context);
+			await finishEncounter(s.doctor, s.encounterId, FINISH, context);
+			const { encounter, assessment } = await detail(s.doctor, s.encounterId);
+			expect(encounter.status).toBe(ENCOUNTER_STATUS.FINISHED);
+			expect(assessment).toBeUndefined();
+		});
+	});
+
+	it('nama diagnosis dari daftar ICD-10 tidak bisa diganti', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await examine(s);
+			const diagnoses = [{ ...SOAP.diagnoses[0], kind: 'PRIMARY', icd10Code: 'A09', name: 'X' }];
+			await saveSoap(s.doctor, s.encounterId, soapSchema.parse({ ...SOAP, diagnoses }), context);
+			const result = await detail(s.doctor, s.encounterId);
+			expect(result.diagnoses).toMatchObject([
+				{ icd10Code: 'A09', name: 'Diare dan gastroenteritis' }
+			]);
+		});
+	});
+});
+
+describe('catatan terkunci (AC-IHC-07)', () => {
+	it('kunjungan selesai hanya menerima addendum dengan alasan', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await examine(s);
+			await finishEncounter(s.doctor, s.encounterId, FINISH, context);
+			const id = s.encounterId;
+			await expect(saveSoap(s.doctor, id, SOAP, context)).rejects.toThrow(ConflictError);
+			await expect(saveAssessment(s.doctor, id, ASSESSMENT, context)).rejects.toThrow(
+				ConflictError
+			);
+			await expect(addProgressNote(s.nurse, id, { text: 'x' }, context)).rejects.toThrow(
+				ConflictError
+			);
+
+			await addAddendum(s.doctor, id, { text: 'Koreksi', reason: 'Salah ketik' }, context);
+			const { notes } = await detail(s.doctor, id);
+			expect(notes).toMatchObject([{ kind: 'ADDENDUM', reason: 'Salah ketik' }]);
+		});
+	});
+});
+
+describe('kontrol ulang (D-62)', () => {
+	async function finishWithControl(s: Awaited<ReturnType<typeof setup>>, days = 7) {
+		const dueOn = addDays(todayInJakarta(), days);
+		await finishEncounter(
+			s.nurse,
+			s.encounterId,
+			{ ...FINISH, outcome: OUTCOME.CONTROL, dueOn },
+			context
+		);
+		const { followUps } = await listOpenFollowUps(s.nurse, TEST_LIST);
+		const [followUp] = followUps;
+		if (!followUp) throw new Error('Jadwal kontrol tidak terbentuk');
+		return followUp;
+	}
+
+	it('kunjungan kontrol terhubung ke kunjungan asal dan menutup jadwalnya', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const followUp = await finishWithControl(s);
+			const [found] = await searchPatientsForVisit(s.nurse, 'EMP-T1');
+			expect(found?.followUp?.id).toBe(followUp.id);
+
+			const input = { patientId: followUp.patientId, followUpId: followUp.id };
+			const visitId = await startVisit(s.nurse, input, context);
+			const visit = await detail(s.nurse, visitId);
+			expect(visit.controlOf?.encounterId).toBe(s.encounterId);
+			expect((await listOpenFollowUps(s.nurse, TEST_LIST)).total).toBe(0);
+
+			await finishEncounter(s.nurse, visitId, FINISH, context);
+			await expect(startVisit(s.nurse, input, context)).rejects.toThrow(/sudah ditutup/);
+		});
+	});
+
+	it('jadwal milik pasien lain ditolak', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const followUp = await finishWithControl(s);
+			const otherInput = patientInput(s.companyId, { employeeNumber: 'EMP-T2', name: 'LAIN' });
+			const otherId = await registerAndStartVisit(s.nurse, otherInput, context);
+			await finishEncounter(s.nurse, otherId, FINISH, context);
+			const { encounter } = await detail(s.nurse, otherId);
+			await expect(
+				startVisit(s.nurse, { patientId: encounter.patientId, followUpId: followUp.id }, context)
+			).rejects.toThrow(NotFoundError);
+		});
+	});
+
+	it('jadwal bisa dibatalkan dengan alasan, tetapi tidak oleh klinik lain', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const followUp = await finishWithControl(s);
+			const outsider = await insertTestActor(tx, ROLE.NURSE, 'CMP-LAIN');
+			await expect(cancelFollowUp(outsider, followUp.id, 'x', context)).rejects.toThrow(
+				NotFoundError
+			);
+			await cancelFollowUp(s.nurse, followUp.id, 'Pasien pindah', context);
+			const [row] = await tx
+				.select({ status: followUpRecords.status, reason: followUpRecords.closeReason })
+				.from(followUpRecords)
+				.where(eq(followUpRecords.id, followUp.id));
+			expect(row).toEqual({ status: 'CANCELLED', reason: 'Pasien pindah' });
+		});
+	});
+
+	it('tanggal kontrol yang sudah lewat ditolak', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await expect(finishWithControl(s, 0)).rejects.toThrow(/setelah hari ini/);
+		});
+	});
+});
+
+describe('data pasien (D-59)', () => {
+	it('NIK yang sudah terdaftar ditolak dan pasien lamanya dikembalikan', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const error: unknown = await registerAndStartVisit(
+				s.nurse,
+				patientInput(s.companyId, { name: 'NAMA LAIN', birthDate: '1980-02-02' }),
+				context
+			).catch((cause: unknown) => cause);
+			expect(error).toBeInstanceOf(DuplicatePatientError);
+			expect(error).toMatchObject({ canConfirm: false, patients: [{ name: 'PASIEN TEST' }] });
+		});
+	});
+
+	it('nama dan tanggal lahir yang sama harus dikonfirmasi', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const twin = { employeeNumber: '', name: 'pasien  test' };
+			await expect(
+				registerAndStartVisit(s.nurse, patientInput(s.companyId, twin), context)
+			).rejects.toMatchObject({ canConfirm: true });
+			const confirmed = patientInput(s.companyId, { ...twin, confirmDuplicate: true });
+			expect(await registerAndStartVisit(s.nurse, confirmed, context)).toBeGreaterThan(0);
+		});
+	});
+
+	it('NIK yang sama di perusahaan lain boleh, dan NIK kosong boleh lebih dari satu', async () => {
+		await withRollback(async (tx) => {
+			await setup(tx);
+			const other = await setup(tx, 'CMP-ENC2');
+			const guest = (name: string) => patientInput('CMP-ENC2', { employeeNumber: '', name });
+			await registerAndStartVisit(other.nurse, guest('TAMU SATU'), context);
+			await registerAndStartVisit(other.nurse, guest('TAMU DUA'), context);
+			expect((await listQueue(other.nurse, TEST_LIST)).total).toBe(3);
+		});
+	});
+
+	it('biodata diubah dengan nilai lama dan baru di audit, tanpa mengubah kunjungan lama', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			await updatePatient(
+				s.nurse,
+				encounter.patientId,
+				patientInput(s.companyId, { department: 'Gudang' }),
+				context
+			);
+			const [log] = await tx
+				.select({ before: auditLogs.before, after: auditLogs.after })
+				.from(auditLogs)
+				.where(eq(auditLogs.action, 'PATIENT_UPDATED'));
+			expect(log).toMatchObject({
+				before: { department: 'Produksi' },
+				after: { department: 'Gudang' }
+			});
+			expect((await detail(s.nurse, s.encounterId)).encounter.department).toBe('Produksi');
+		});
+	});
+});
+
+describe('akses (ERR-17, AC-36)', () => {
+	it('klinik lain mendapat 404 untuk melihat maupun mengubah', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const outsider = await insertTestActor(tx, ROLE.NURSE, 'CMP-LAIN');
+			await expect(detail(outsider, s.encounterId)).rejects.toThrow(NotFoundError);
+			await expect(finishEncounter(outsider, s.encounterId, FINISH, context)).rejects.toThrow(
+				NotFoundError
+			);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			await expect(
+				startVisit(outsider, { patientId: encounter.patientId }, context)
+			).rejects.toThrow(NotFoundError);
+			expect((await listQueue(outsider, TEST_LIST)).total).toBe(0);
+			expect(await searchPatientsForVisit(outsider, 'EMP-T1')).toEqual([]);
+			await expect(
+				registerAndStartVisit(outsider, patientInput(s.companyId), context)
+			).rejects.toThrow(NotFoundError);
+		});
+	});
+
+	it('superadmin hanya melihat, dan aksesnya tercatat sekali per 30 menit', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const superadmin = await insertTestActor(tx, ROLE.SUPERADMIN);
+			const first = await detail(superadmin, s.encounterId);
+			await detail(superadmin, s.encounterId);
+			expect(Object.values(first.permissions).some(Boolean)).toBe(false);
+
+			const logs = await tx
+				.select({ id: auditLogs.id })
+				.from(auditLogs)
+				.where(
+					and(
+						eq(auditLogs.action, AUDIT_ACTION.ENCOUNTER_VIEWED),
+						eq(auditLogs.actorUserId, superadmin.userId)
+					)
+				);
+			expect(logs).toHaveLength(1);
+		});
+	});
+});
+
+describe('daftar kunjungan', () => {
+	// Kunjungan tambahan langsung ke tabel supaya test tidak lambat.
+	async function insertVisits(
+		tx: Tx,
+		s: Awaited<ReturnType<typeof setup>>,
+		total: number,
+		status: string
+	) {
+		const { encounter } = await detail(s.nurse, s.encounterId);
+		await tx.insert(ihcEncounters).values(
+			Array.from({ length: total }, () => ({
+				patientId: encounter.patientId,
+				clinicId: encounter.clinicId,
+				companyId: s.companyId,
+				status,
+				checkedInBy: s.nurse.userId,
+				endedAt: new Date()
+			}))
+		);
+	}
+
+	it('antrean menaruh triase merah paling atas', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
+			const urgent = patientInput(s.companyId, { employeeNumber: 'EMP-T2', name: 'GAWAT' });
+			const urgentId = await registerAndStartVisit(s.nurse, urgent, context);
+			await saveAssessment(s.nurse, urgentId, { ...ASSESSMENT, triage: 'RED' }, context);
+			const { encounters } = await listQueue(s.nurse, TEST_LIST);
+			expect(encounters.map((row) => row.id)).toEqual([urgentId, s.encounterId]);
+		});
+	});
+
+	it('riwayat disaring per tanggal dan pencarian', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+			const today = todayInJakarta();
+			const totalOf = async (query: Partial<typeof HISTORY_QUERY>) =>
+				(await listVisitHistory(s.nurse, { ...HISTORY_QUERY, ...query })).total;
+			expect(await totalOf({ range: { from: today, until: today } })).toBe(1);
+			expect(await totalOf({ range: { from: null, until: addDays(today, -1) } })).toBe(0);
+			expect(await totalOf({ search: 'emp-t1' })).toBe(1);
+			expect(await totalOf({ search: 'tidak ada' })).toBe(0);
+		});
+	});
+
+	it('jumlah query daftar sama untuk 1 dan 50 baris', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			const queue = () => listQueue(s.nurse, TEST_LIST);
+			const history = () => listVisitHistory(s.nurse, HISTORY_QUERY);
+			const patientVisits = () => listPatientVisits(s.nurse, encounter.patientId, TEST_LIST);
+
+			await insertVisits(tx, s, 1, ENCOUNTER_STATUS.FINISHED);
+			const before = [
+				await countQueries(queue),
+				await countQueries(history),
+				await countQueries(patientVisits)
+			];
+			await insertVisits(tx, s, 49, ENCOUNTER_STATUS.FINISHED);
+			await insertVisits(tx, s, 49, ENCOUNTER_STATUS.IN_NURSING);
+			const after = [
+				await countQueries(queue),
+				await countQueries(history),
+				await countQueries(patientVisits)
+			];
+			expect(after).toEqual(before);
+			expect((await queue()).encounters).toHaveLength(50);
+			expect((await history()).visits).toHaveLength(50);
+		});
+	});
+
+	it('jumlah query pencarian pasien dan jadwal kontrol sama untuk 1 dan 50 baris', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			const search = () => searchPatientsForVisit(s.nurse, 'PASIEN TEST');
+			const followUps = () => listOpenFollowUps(s.nurse, TEST_LIST);
+			const insertRows = async (total: number) => {
+				await tx.insert(patients).values(
+					Array.from({ length: total }, () => ({
+						companyId: s.companyId,
+						name: 'PASIEN TEST',
+						birthDate: '1990-01-15',
+						sex: SEX.MALE,
+						createdBy: s.nurse.userId
+					}))
+				);
+				const visits = await tx
+					.insert(ihcEncounters)
+					.values(
+						Array.from({ length: total }, () => ({
+							patientId: encounter.patientId,
+							clinicId: encounter.clinicId,
+							companyId: s.companyId,
+							status: ENCOUNTER_STATUS.FINISHED,
+							checkedInBy: s.nurse.userId
+						}))
+					)
+					.$returningId();
+				await tx.insert(followUpRecords).values(
+					visits.map((visit) => ({
+						encounterId: visit.id,
+						dueOn: addDays(todayInJakarta(), 1),
+						status: FOLLOW_UP_STATUS.SCHEDULED
+					}))
+				);
+			};
+
+			await insertRows(1);
+			const before = [await countQueries(search), await countQueries(followUps)];
+			await insertRows(49);
+			const after = [await countQueries(search), await countQueries(followUps)];
+			expect(after).toEqual(before);
+			expect(await search()).toHaveLength(PATIENT_SEARCH_LIMIT);
+			expect((await followUps()).followUps).toHaveLength(50);
+		});
+	});
+
+	it('membuka biodata pasien tercatat sekali di audit', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			await getPatient(s.nurse, encounter.patientId, context);
+			await getPatient(s.nurse, encounter.patientId, context);
+			const views = await tx
+				.select({ id: auditLogs.id })
+				.from(auditLogs)
+				.where(
+					and(
+						eq(auditLogs.action, PATIENT_AUDIT_ACTION.PATIENT_VIEWED),
+						eq(auditLogs.entityId, String(encounter.patientId))
+					)
+				);
+			expect(views).toHaveLength(1);
+		});
+	});
+});

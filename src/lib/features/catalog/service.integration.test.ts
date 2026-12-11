@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ROLE } from '#lib/features/account/constants.ts';
+import { buildGrants } from '#lib/features/account/grants.ts';
+import { resolveBatch } from '#lib/features/inventory/batch.server.ts';
+import { LEDGER_TXN_TYPE, NO_BATCH } from '#lib/features/inventory/constants.ts';
+import { postLedger } from '#lib/features/inventory/ledger.server.ts';
+import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
+import type { Actor } from '#lib/server/authz.ts';
+import type { Tx } from '#lib/server/db/create-db.ts';
+import {
+	insertTestItem,
+	insertTestUnit,
+	insertTestUser,
+	TEST_LIST
+} from '#lib/server/db/test/fixtures.ts';
+import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
+import { ValidationError } from '#lib/server/errors.ts';
+import type { ItemType } from './constants.ts';
+import type { ItemInput } from './schema.ts';
+import { addItemUnit, getItem, listItems, updateItem } from './service.server.ts';
+
+vi.mock('#lib/server/db/index.ts', async () => {
+	const { serviceDb } = await import('#lib/server/db/test/test-db.ts');
+	return { db: serviceDb };
+});
+
+const context = { requestId: 'test' };
+
+async function pharmacist(tx: Tx): Promise<Actor> {
+	const userId = await insertTestUser(tx);
+	return { userId, grants: buildGrants([{ role: ROLE.CAM_PHARMACIST, companyId: null }]) };
+}
+
+async function inputOf(itemId: number): Promise<ItemInput> {
+	const { item } = await getItem(itemId);
+	return {
+		itemType: item.itemType as ItemType,
+		code: item.code,
+		name: item.name,
+		genericName: '',
+		dosageForm: '',
+		strength: '',
+		category: '',
+		baseUnitId: item.baseUnitId,
+		requiresBatch: item.requiresBatch
+	};
+}
+
+describe('updateItem', () => {
+	it('mengunci satuan dasar dan wajib batch setelah item punya transaksi (D-47, D-48)', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId } = await insertTestItem(tx);
+			const [warehouseId, batchId] = await Promise.all([
+				requireWarehouseId(tx),
+				resolveBatch(tx, {
+					item: { id: itemId, requiresBatch: false },
+					batchNumber: NO_BATCH,
+					expiresOn: null
+				})
+			]);
+			await postLedger(tx, [
+				{
+					locationId: warehouseId,
+					itemId,
+					batchId,
+					qtyDelta: 10,
+					txnType: LEDGER_TXN_TYPE.OPENING_BALANCE,
+					referenceType: null,
+					referenceId: null,
+					reason: 'stok awal',
+					actorUserId: actor.userId
+				}
+			]);
+			const input = await inputOf(itemId);
+
+			await expect(
+				updateItem(actor, itemId, { ...input, requiresBatch: true }, context)
+			).rejects.toBeInstanceOf(ValidationError);
+			await updateItem(actor, itemId, { ...input, name: 'Nama Baru' }, context);
+
+			const { item, hasTransactions } = await getItem(itemId);
+			expect({ name: item.name, requiresBatch: item.requiresBatch, hasTransactions }).toEqual({
+				name: 'Nama Baru',
+				requiresBatch: false,
+				hasTransactions: true
+			});
+		});
+	});
+
+	it('menonaktifkan konversi lama saat satuan dasar diganti sebelum ada transaksi', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId } = await insertTestItem(tx, { conversions: [10] });
+			const newBaseUnitId = await insertTestUnit(tx);
+			const input = await inputOf(itemId);
+
+			await updateItem(actor, itemId, { ...input, baseUnitId: newBaseUnitId }, context);
+
+			const { itemUnits } = await getItem(itemId);
+			expect(
+				itemUnits
+					.filter((row) => row.isActive)
+					.map((row) => ({ unitId: row.unitId, factor: row.factor }))
+			).toEqual([{ unitId: newBaseUnitId, factor: 1 }]);
+		});
+	});
+});
+
+describe('addItemUnit', () => {
+	it('menolak satuan yang sudah aktif untuk item yang sama (D-47)', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId } = await insertTestItem(tx);
+			const boxId = await insertTestUnit(tx);
+
+			await addItemUnit(actor, itemId, { unitId: boxId, factor: 100 }, context);
+
+			await expect(
+				addItemUnit(actor, itemId, { unitId: boxId, factor: 50 }, context)
+			).rejects.toBeInstanceOf(ValidationError);
+		});
+	});
+});
+
+describe('listItems', () => {
+	it('memakai jumlah query yang sama untuk 1 dan 50 item', async () => {
+		await withRollback(async (tx) => {
+			const query = { search: 'T-', itemType: null, paging: TEST_LIST.paging };
+			await insertTestItem(tx);
+			const single = await countQueries(() => listItems(query));
+			await Promise.all(Array.from({ length: 49 }, () => insertTestItem(tx)));
+			const many = await countQueries(() => listItems(query));
+
+			expect((await listItems(query)).total).toBeGreaterThanOrEqual(50);
+			expect(many).toBe(single);
+		});
+	});
+});

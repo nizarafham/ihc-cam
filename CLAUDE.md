@@ -1,7 +1,7 @@
 # Aplikasi IHC (bagian dari CAM OHIS)
  
 Aplikasi klinik perusahaan (In House Clinic) milik CAM, lengkap dengan stok obat.
-patient_id berasal dari medicalcitra.com. IHC tidak membuat master pasien sendiri.
+Data pasien disimpan di aplikasi IHC (D-59). medicalcitra.com hanya dibaca untuk ringkasan MCU.
  
 Stack, perintah, struktur folder, dan aturan teknis: @TECH.md
  

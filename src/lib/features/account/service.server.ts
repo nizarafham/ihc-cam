@@ -1,21 +1,17 @@
 import { hashPassword } from 'better-auth/crypto';
-import { recordAudit } from '#lib/server/audit';
-import type { Actor } from '#lib/server/authz';
-import { db } from '#lib/server/db';
-import { isDuplicateKeyError } from '#lib/server/db/errors';
+import { createClinicLocation } from '#lib/features/inventory/location.server.ts';
+import { recordAudit } from '#lib/server/audit.ts';
+import { listWindow, type Paging } from '#lib/list-query.ts';
+import type { Actor } from '#lib/server/authz.ts';
+import { db } from '#lib/server/db/index.ts';
+import { isDuplicateKeyError } from '#lib/server/db/errors.ts';
 import {
 	ConflictError,
 	ForbiddenError,
 	NotFoundError,
 	ValidationError
-} from '#lib/server/errors';
-import {
-	AUDIT_ACTION,
-	AUDIT_ENTITY,
-	ROLE_SCOPE_KIND,
-	SCOPE_KIND,
-	type Role
-} from './constants';
+} from '#lib/server/errors.ts';
+import { AUDIT_ACTION, AUDIT_ENTITY, ROLE_SCOPE_KIND, SCOPE_KIND, type Role } from './constants.ts';
 import {
 	buildGrants,
 	canManageAllAccess,
@@ -24,11 +20,9 @@ import {
 	isRole,
 	type CompanyFilter,
 	type Grant
-} from './grants';
-import * as repository from './repository.server';
-import type { AccessInput, ClinicInput, CreateUserInput } from './schema';
-
-export const USER_PAGE_SIZE = 20;
+} from './grants.ts';
+import * as repository from './repository.server.ts';
+import type { AccessInput, ClinicInput, CreateUserInput } from './schema.ts';
 
 export type Access = { role: Role; companyId: string | null; companyName: string | null };
 
@@ -38,24 +32,19 @@ export async function getGrantsForUser(userId: string): Promise<Grant[]> {
 	return buildGrants(await repository.selectGrantRows(db, userId));
 }
 
-export async function listUsers(actor: Actor, query: { search: string; page: number }) {
+export async function listUsers(actor: Actor, query: { search: string; paging: Paging }) {
 	const filter = companyFilterOf(actor.grants);
-	const empty = { users: [], total: 0, page: query.page, pageSize: USER_PAGE_SIZE };
-	if (!filter.all && filter.companyIds.length === 0) return empty;
+	if (!filter.all && filter.companyIds.length === 0) return { users: [], total: 0 };
 
 	const listFilter = {
 		companyIds: filter.all ? null : filter.companyIds,
 		search: query.search
 	};
 	const [rows, total] = await Promise.all([
-		repository.listUsers(db, {
-			...listFilter,
-			limit: USER_PAGE_SIZE,
-			offset: (query.page - 1) * USER_PAGE_SIZE
-		}),
+		repository.listUsers(db, { ...listFilter, ...listWindow(query.paging) }),
 		repository.countUsers(db, listFilter)
 	]);
-	if (rows.length === 0) return { ...empty, total };
+	if (rows.length === 0) return { users: [], total };
 
 	const accessRows = await repository.listAccessForUsers(
 		db,
@@ -63,12 +52,9 @@ export async function listUsers(actor: Actor, query: { search: string; page: num
 	);
 	const users = rows.map((row) => ({
 		...row,
-		access: visibleAccess(
-			filter,
-			toAccess(accessRows.filter((access) => access.userId === row.id))
-		)
+		access: visibleAccess(filter, toAccess(accessRows.filter((access) => access.userId === row.id)))
 	}));
-	return { users, total, page: query.page, pageSize: USER_PAGE_SIZE };
+	return { users, total };
 }
 
 export async function getUserDetail(actor: Actor, userId: string) {
@@ -158,7 +144,11 @@ export async function grantAccess(
 			const existing = await repository.findUserRole(tx, userId, input.role);
 			const userRoleId =
 				existing?.id ??
-				(await repository.insertUserRole(tx, { userId, role: input.role, createdBy: actor.userId }));
+				(await repository.insertUserRole(tx, {
+					userId,
+					role: input.role,
+					createdBy: actor.userId
+				}));
 			if (existing && !existing.isActive) await repository.setUserRoleActive(tx, existing.id, true);
 			if (existing?.isActive && !companyId) throw accessExistsError();
 			if (companyId) await repository.insertScope(tx, userRoleId, companyId);
@@ -250,8 +240,12 @@ export async function listCompanyOptions(actor: Actor) {
 	});
 }
 
-export async function listClinics() {
-	return repository.listClinics(db, { companyIds: null, activeOnly: false });
+export async function listClinicPage(paging: Paging) {
+	const [clinics, total] = await Promise.all([
+		repository.listClinicPage(db, listWindow(paging)),
+		repository.countClinics(db)
+	]);
+	return { clinics, total };
 }
 
 export async function createClinic(
@@ -262,6 +256,7 @@ export async function createClinic(
 	try {
 		await db.transaction(async (tx) => {
 			const clinicId = await repository.insertClinic(tx, input);
+			await createClinicLocation(tx, clinicId);
 			await recordAudit(tx, {
 				actorUserId: actor.userId,
 				actorRole: actor.grants[0]?.role ?? null,
@@ -321,13 +316,17 @@ function toAccess(
 	rows: readonly { role: string; companyId: string | null; companyName: string | null }[]
 ): Access[] {
 	return rows.flatMap((row) =>
-		isRole(row.role) ? [{ role: row.role, companyId: row.companyId, companyName: row.companyName }] : []
+		isRole(row.role)
+			? [{ role: row.role, companyId: row.companyId, companyName: row.companyName }]
+			: []
 	);
 }
 
 function isVisible(filter: CompanyFilter, access: readonly Access[]): boolean {
 	if (filter.all) return true;
-	return access.some((item) => item.companyId !== null && filter.companyIds.includes(item.companyId));
+	return access.some(
+		(item) => item.companyId !== null && filter.companyIds.includes(item.companyId)
+	);
 }
 
 // Actor berscope perusahaan tidak melihat akses user di perusahaan lain.

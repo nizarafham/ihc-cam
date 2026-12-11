@@ -24,6 +24,7 @@ export const auditLogs = mysqlTable(
 		index('audit_logs_entity_idx').on(table.entityType, table.entityId),
 		index('audit_logs_actor_idx').on(table.actorUserId),
 		index('audit_logs_company_idx').on(table.companyId),
-		index('audit_logs_patient_idx').on(table.patientId)
+		index('audit_logs_patient_idx').on(table.patientId),
+		index('audit_logs_created_at_idx').on(table.createdAt)
 	]
 );

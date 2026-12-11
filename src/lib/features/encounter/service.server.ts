@@ -1,0 +1,201 @@
+import { companyFilterOf } from '#lib/features/account/grants.ts';
+import { recordViewOnce } from '#lib/features/audit/service.server.ts';
+import type { PatientInput } from '#lib/features/patient/schema.ts';
+import {
+	lockPatient,
+	registerPatient,
+	searchPatients,
+	type Patient
+} from '#lib/features/patient/service.server.ts';
+import { auditActor, type RequestContext } from '#lib/server/audit.ts';
+import { listWindow, type ListQuery, type Paging } from '#lib/list-query.ts';
+import type { Actor } from '#lib/server/authz.ts';
+import type { Tx } from '#lib/server/db/create-db.ts';
+import { db } from '#lib/server/db/index.ts';
+import { ConflictError, ValidationError } from '#lib/server/errors.ts';
+import { requireEncounter } from './access.server.ts';
+import { auditEncounter } from './audit-trail.server.ts';
+import {
+	ACTIVE_STATUSES,
+	AUDIT_ACTION,
+	AUDIT_ENTITY,
+	ENCOUNTER_STATUS,
+	ENDED_STATUSES,
+	FOLLOW_UP_STATUS
+} from './constants.ts';
+import { visitDurations } from './durations.ts';
+import { completeFollowUp } from './follow-up.server.ts';
+import * as repository from './repository.server.ts';
+import type { VisitHistoryFilter } from './repository.server.ts';
+
+const companyScope = (actor: Actor) => {
+	const filter = companyFilterOf(actor.grants);
+	return { companyIds: filter.all ? null : filter.companyIds };
+};
+
+// ---- Mulai kunjungan
+
+async function startFor(
+	tx: Tx,
+	actor: Actor,
+	patient: Patient,
+	context: RequestContext,
+	followUpId?: number
+): Promise<number> {
+	if (!patient.clinicIsActive) throw new ValidationError('Klinik ini sudah nonaktif.');
+	const activeId = await repository.findEncounterIdOfPatient(tx, patient.id, ACTIVE_STATUSES);
+	if (activeId) {
+		throw new ConflictError(
+			`${patient.name} masih punya kunjungan yang berjalan (#${activeId}). Selesaikan dulu.`
+		);
+	}
+	const now = new Date();
+	const encounterId = await repository.insertEncounter(tx, {
+		patientId: patient.id,
+		clinicId: patient.clinicId,
+		companyId: patient.companyId,
+		department: patient.department,
+		status: ENCOUNTER_STATUS.IN_NURSING,
+		checkedInBy: actor.userId,
+		checkedInAt: now
+	});
+	await repository.insertEvent(tx, {
+		encounterId,
+		fromStatus: null,
+		toStatus: ENCOUNTER_STATUS.IN_NURSING,
+		actorUserId: actor.userId,
+		note: null,
+		createdAt: now
+	});
+	if (followUpId) {
+		await completeFollowUp(tx, actor, followUpId, { encounterId, patientId: patient.id });
+	}
+	await auditEncounter(
+		tx,
+		actor,
+		context,
+		{ id: encounterId, companyId: patient.companyId, patientId: patient.id },
+		{ action: AUDIT_ACTION.ENCOUNTER_STARTED, after: { followUpId: followUpId ?? null } }
+	);
+	return encounterId;
+}
+
+export async function startVisit(
+	actor: Actor,
+	input: { patientId: number; followUpId?: number },
+	context: RequestContext
+): Promise<number> {
+	return db.transaction(async (tx) => {
+		const patient = await lockPatient(tx, actor, input.patientId);
+		return startFor(tx, actor, patient, context, input.followUpId);
+	});
+}
+
+export async function registerAndStartVisit(
+	actor: Actor,
+	input: PatientInput,
+	context: RequestContext
+): Promise<number> {
+	return db.transaction(async (tx) => {
+		const patient = await registerPatient(tx, actor, input, context);
+		return startFor(tx, actor, patient, context);
+	});
+}
+
+// Hasil pencarian pasien beserta jadwal kontrolnya yang masih terbuka.
+export async function searchPatientsForVisit(actor: Actor, search: string) {
+	const patients = await searchPatients(actor, search);
+	const followUps = await repository.listFollowUpsOfPatients(
+		db,
+		patients.map((patient) => patient.id),
+		FOLLOW_UP_STATUS.SCHEDULED
+	);
+	return patients.map((patient) => ({
+		...patient,
+		followUp: followUps.find((followUp) => followUp.patientId === patient.id) ?? null
+	}));
+}
+
+// ---- Baca
+
+export async function listQueue(actor: Actor, { range, paging }: ListQuery) {
+	const filter = { ...companyScope(actor), statuses: ACTIVE_STATUSES, range };
+	const [encounters, total] = await Promise.all([
+		repository.listEncountersByStatus(db, { ...filter, ...listWindow(paging) }),
+		repository.countEncountersByStatus(db, filter)
+	]);
+	return { encounters, total };
+}
+
+export async function listVisitHistory(
+	actor: Actor,
+	{ search, range, paging }: ListQuery & { search: string }
+) {
+	return pageOfHistory(
+		{ ...companyScope(actor), statuses: ENDED_STATUSES, patientId: null, search, range },
+		paging
+	);
+}
+
+// Semua kunjungan satu pasien, termasuk yang masih berjalan.
+export async function listPatientVisits(
+	actor: Actor,
+	patientId: number,
+	{ range, paging }: ListQuery
+) {
+	return pageOfHistory(
+		{
+			...companyScope(actor),
+			statuses: [...ACTIVE_STATUSES, ...ENDED_STATUSES],
+			patientId,
+			search: '',
+			range
+		},
+		paging
+	);
+}
+
+async function pageOfHistory(filter: VisitHistoryFilter, paging: Paging) {
+	const [visits, total] = await Promise.all([
+		repository.listVisitHistory(db, { ...filter, ...listWindow(paging) }),
+		repository.countVisitHistory(db, filter)
+	]);
+	return { visits, total };
+}
+
+export async function getEncounter(actor: Actor, encounterId: number, context: RequestContext) {
+	const { permissions, ...encounter } = await requireEncounter(db, actor, encounterId);
+	const [assessment, soap, diagnoses, notes, events, followUp, controlOf] = await Promise.all([
+		repository.findAssessment(db, encounterId),
+		repository.findSoap(db, encounterId),
+		repository.listDiagnoses(db, encounterId),
+		repository.listNotes(db, encounterId),
+		repository.listEvents(db, encounterId),
+		repository.findFollowUpOfEncounter(db, encounterId),
+		repository.findControlSource(db, encounterId)
+	]);
+	await recordViewOnce({
+		...auditActor(actor, context),
+		action: AUDIT_ACTION.ENCOUNTER_VIEWED,
+		entityType: AUDIT_ENTITY.ENCOUNTER,
+		entityId: String(encounterId),
+		companyId: encounter.companyId,
+		patientId: String(encounter.patientId)
+	});
+	return {
+		encounter,
+		permissions,
+		assessment,
+		soap,
+		diagnoses,
+		notes,
+		events,
+		followUp,
+		controlOf,
+		durations: visitDurations(
+			{ startedAt: encounter.checkedInAt, endedAt: encounter.endedAt },
+			events,
+			new Date()
+		)
+	};
+}

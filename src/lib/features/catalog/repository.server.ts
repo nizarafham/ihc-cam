@@ -1,0 +1,251 @@
+import { and, asc, count, eq, inArray, like, or, type SQL } from 'drizzle-orm';
+import type { ListWindow } from '#lib/list-query.ts';
+import type { DbOrTx } from '#lib/server/db/create-db.ts';
+import { containsPattern } from '#lib/server/db/like.ts';
+import {
+	inventoryItems,
+	inventoryLedger,
+	itemUnits,
+	stockRequestItems,
+	units
+} from '#lib/server/db/schema/index.ts';
+import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
+import type { ItemType } from './constants.ts';
+
+// ---- Satuan
+
+export async function listUnits(db: DbOrTx, filter: { activeOnly: boolean }) {
+	return db
+		.select({ id: units.id, name: units.name, isActive: units.isActive })
+		.from(units)
+		.where(filter.activeOnly ? eq(units.isActive, true) : undefined)
+		.orderBy(asc(units.name));
+}
+
+const UNIT_ORDER: SortOptions = { no: [[units.name, asc]] };
+
+export async function listUnitPage(db: DbOrTx, { sort, limit, offset }: ListWindow) {
+	return db
+		.select({ id: units.id, name: units.name, isActive: units.isActive })
+		.from(units)
+		.orderBy(...sortOrder(UNIT_ORDER, sort))
+		.limit(limit)
+		.offset(offset);
+}
+
+export async function countUnits(db: DbOrTx) {
+	const [row] = await db.select({ total: count() }).from(units);
+	return row?.total ?? 0;
+}
+
+export async function findUnitById(db: DbOrTx, unitId: number) {
+	const [row] = await db
+		.select({ id: units.id, name: units.name, isActive: units.isActive })
+		.from(units)
+		.where(eq(units.id, unitId));
+	return row;
+}
+
+export async function insertUnit(db: DbOrTx, values: { name: string }) {
+	const [row] = await db.insert(units).values(values).$returningId();
+	if (!row) throw new Error('Insert units tidak mengembalikan id');
+	return row.id;
+}
+
+export async function setUnitActive(db: DbOrTx, unitId: number, isActive: boolean) {
+	await db.update(units).set({ isActive }).where(eq(units.id, unitId));
+}
+
+// ---- Item
+
+export type ItemValues = {
+	itemType: ItemType;
+	code: string;
+	name: string;
+	genericName: string | null;
+	dosageForm: string | null;
+	strength: string | null;
+	category: string | null;
+	baseUnitId: number;
+	requiresBatch: boolean;
+};
+
+export type ItemListFilter = { search: string; itemType: ItemType | null };
+
+const ITEM_ORDER: SortOptions = {
+	no: [
+		[inventoryItems.name, asc],
+		[inventoryItems.id, asc]
+	]
+};
+
+function itemListWhere(filter: ItemListFilter) {
+	const conditions: SQL[] = [];
+	if (filter.itemType) conditions.push(eq(inventoryItems.itemType, filter.itemType));
+	if (filter.search) {
+		const pattern = containsPattern(filter.search);
+		const search = or(
+			like(inventoryItems.name, pattern),
+			like(inventoryItems.code, pattern),
+			like(inventoryItems.genericName, pattern)
+		);
+		if (search) conditions.push(search);
+	}
+	return and(...conditions);
+}
+
+export async function listItems(db: DbOrTx, filter: ItemListFilter & ListWindow) {
+	return db
+		.select({
+			id: inventoryItems.id,
+			code: inventoryItems.code,
+			name: inventoryItems.name,
+			itemType: inventoryItems.itemType,
+			genericName: inventoryItems.genericName,
+			baseUnitName: units.name,
+			requiresBatch: inventoryItems.requiresBatch,
+			isActive: inventoryItems.isActive
+		})
+		.from(inventoryItems)
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.where(itemListWhere(filter))
+		.orderBy(...sortOrder(ITEM_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countItems(db: DbOrTx, filter: ItemListFilter) {
+	const [row] = await db
+		.select({ total: count() })
+		.from(inventoryItems)
+		.where(itemListWhere(filter));
+	return row?.total ?? 0;
+}
+
+const itemColumns = {
+	id: inventoryItems.id,
+	itemType: inventoryItems.itemType,
+	code: inventoryItems.code,
+	name: inventoryItems.name,
+	genericName: inventoryItems.genericName,
+	dosageForm: inventoryItems.dosageForm,
+	strength: inventoryItems.strength,
+	category: inventoryItems.category,
+	baseUnitId: inventoryItems.baseUnitId,
+	baseUnitName: units.name,
+	requiresBatch: inventoryItems.requiresBatch,
+	isActive: inventoryItems.isActive
+};
+
+export async function findItemById(db: DbOrTx, itemId: number) {
+	const [row] = await db
+		.select(itemColumns)
+		.from(inventoryItems)
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.where(eq(inventoryItems.id, itemId));
+	return row;
+}
+
+export async function listItemsByIds(db: DbOrTx, itemIds: number[]) {
+	if (itemIds.length === 0) return [];
+	return db
+		.select(itemColumns)
+		.from(inventoryItems)
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.where(inArray(inventoryItems.id, itemIds));
+}
+
+export async function listItemIdsByCodes(db: DbOrTx, codes: string[]) {
+	if (codes.length === 0) return [];
+	return db
+		.select({ id: inventoryItems.id, code: inventoryItems.code })
+		.from(inventoryItems)
+		.where(inArray(inventoryItems.code, codes));
+}
+
+export async function listActiveItems(db: DbOrTx) {
+	return db
+		.select(itemColumns)
+		.from(inventoryItems)
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.where(eq(inventoryItems.isActive, true))
+		.orderBy(asc(inventoryItems.name));
+}
+
+export async function insertItem(db: DbOrTx, values: ItemValues) {
+	const [row] = await db.insert(inventoryItems).values(values).$returningId();
+	if (!row) throw new Error('Insert inventory_items tidak mengembalikan id');
+	return row.id;
+}
+
+export async function updateItem(db: DbOrTx, itemId: number, values: ItemValues) {
+	await db.update(inventoryItems).set(values).where(eq(inventoryItems.id, itemId));
+}
+
+export async function setItemActive(db: DbOrTx, itemId: number, isActive: boolean) {
+	await db.update(inventoryItems).set({ isActive }).where(eq(inventoryItems.id, itemId));
+}
+
+// Item yang sudah tercatat di ledger atau permintaan stok tidak boleh berubah satuan dasar dan wajib batch-nya.
+export async function itemHasTransactions(db: DbOrTx, itemId: number) {
+	const [ledger, requests] = await Promise.all([
+		db
+			.select({ id: inventoryLedger.id })
+			.from(inventoryLedger)
+			.where(eq(inventoryLedger.itemId, itemId))
+			.limit(1),
+		db
+			.select({ id: stockRequestItems.id })
+			.from(stockRequestItems)
+			.where(eq(stockRequestItems.itemId, itemId))
+			.limit(1)
+	]);
+	return ledger.length > 0 || requests.length > 0;
+}
+
+// ---- Satuan per item
+
+const itemUnitColumns = {
+	id: itemUnits.id,
+	itemId: itemUnits.itemId,
+	unitId: itemUnits.unitId,
+	unitName: units.name,
+	factor: itemUnits.factor,
+	isActive: itemUnits.isActive
+};
+
+export async function listItemUnits(db: DbOrTx, itemIds: number[]) {
+	if (itemIds.length === 0) return [];
+	return db
+		.select(itemUnitColumns)
+		.from(itemUnits)
+		.innerJoin(units, eq(units.id, itemUnits.unitId))
+		.where(inArray(itemUnits.itemId, itemIds))
+		.orderBy(asc(itemUnits.itemId), asc(itemUnits.factor), asc(itemUnits.id));
+}
+
+export async function listItemUnitsByIds(db: DbOrTx, itemUnitIds: number[]) {
+	if (itemUnitIds.length === 0) return [];
+	return db
+		.select(itemUnitColumns)
+		.from(itemUnits)
+		.innerJoin(units, eq(units.id, itemUnits.unitId))
+		.where(inArray(itemUnits.id, itemUnitIds));
+}
+
+export async function insertItemUnit(
+	db: DbOrTx,
+	values: { itemId: number; unitId: number; factor: number }
+) {
+	const [row] = await db.insert(itemUnits).values(values).$returningId();
+	if (!row) throw new Error('Insert item_units tidak mengembalikan id');
+	return row.id;
+}
+
+export async function setItemUnitActive(db: DbOrTx, itemUnitId: number, isActive: boolean) {
+	await db.update(itemUnits).set({ isActive }).where(eq(itemUnits.id, itemUnitId));
+}
+
+export async function deactivateUnitsOfItem(db: DbOrTx, itemId: number) {
+	await db.update(itemUnits).set({ isActive: false }).where(eq(itemUnits.itemId, itemId));
+}

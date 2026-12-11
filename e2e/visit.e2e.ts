@@ -1,0 +1,278 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { login, open } from './session.ts';
+
+const NURSE_SATU = 'perawat.satu@ihc.test';
+const DOCTOR_SATU = 'dokter.satu@ihc.test';
+const PHARMACIST = 'farmasi.cam@ihc.test';
+const CLINIC_SATU = 'Klinik IHC Contoh Satu';
+const SUPPLY = { code: 'BHP-002', name: 'Sarung tangan' };
+
+type Patient = { name: string; employeeNumber: string; birthDate: string; sex: string };
+
+// Test memakai stok dan antrean klinik yang sama, jadi berjalan berurutan.
+test.describe.configure({ mode: 'serial' });
+
+function uniquePatient(name: string): Patient {
+	const id = Date.now();
+	return {
+		name: `${name} ${id}`,
+		employeeNumber: `E2E-${id}`,
+		birthDate: '1990-01-15',
+		sex: 'Perempuan'
+	};
+}
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
+
+async function choose(page: Page, label: string, option: string | RegExp) {
+	await page.getByLabel(label, { exact: true }).click();
+	await page.getByRole('option', { name: option }).click();
+}
+
+async function submitDialog(dialog: Locator, button: string) {
+	await dialog.getByRole('button', { name: button }).click();
+	await expect(dialog).toBeHidden();
+}
+
+async function registerVisit(page: Page, patient: Patient) {
+	await open(page, '/kunjungan/baru');
+	await page.getByLabel('NIK karyawan').fill(patient.employeeNumber);
+	await page.getByLabel('Nama', { exact: true }).fill(patient.name);
+	await page.getByLabel('Tanggal lahir').fill(patient.birthDate);
+	await choose(page, 'Jenis kelamin', patient.sex);
+	await page.getByRole('button', { name: 'Simpan dan mulai' }).click();
+	await expect(heading(page, patient.name)).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	return new URL(page.url()).pathname;
+}
+
+// Pasien dengan NIK tetap (cocok dengan data MCU contoh) mungkin sudah terdaftar dari run sebelumnya.
+async function startVisit(page: Page, patient: Patient) {
+	await open(page, `/kunjungan/baru?cari=${patient.employeeNumber}`);
+	const start = page.getByRole('button', { name: 'Mulai kunjungan' });
+	if ((await start.count()) === 0) return registerVisit(page, patient);
+	await start.click();
+	await expect(heading(page, patient.name)).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	return new URL(page.url()).pathname;
+}
+
+async function fillAssessment(page: Page, complaint: string) {
+	await page.getByLabel('Keluhan utama').fill(complaint);
+	await choose(page, 'Triase', /Kuning/);
+	await page.getByLabel('Sistolik (mmHg)').fill('120');
+	await page.getByLabel('Diastolik (mmHg)').fill('80');
+	await page.getByRole('button', { name: 'Simpan asesmen' }).click();
+	await expect(page.getByText('Asesmen disimpan.')).toBeVisible();
+}
+
+async function cancelVisit(page: Page) {
+	await page.getByRole('button', { name: 'Batalkan kunjungan' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Alasan').fill('Selesai uji coba');
+	await submitDialog(dialog, 'Batalkan kunjungan');
+	await expect(page.getByText(/^Dibatalkan,/)).toBeVisible();
+}
+
+async function readStock(page: Page): Promise<number> {
+	await page.goto(`/stok?cari=${SUPPLY.code}`);
+	await expect(page.getByRole('heading', { name: 'Stok', exact: true })).toBeVisible();
+	const row = page.getByRole('row').filter({ hasText: SUPPLY.code });
+	if ((await row.count()) === 0) return 0;
+	const saldo = await row.getByRole('cell').nth(2).locator('p').first().innerText();
+	return Number(saldo.replace(/\D/g, ''));
+}
+
+async function addClinicStock(page: Page) {
+	await login(page, PHARMACIST);
+	await open(page, '/stok/penyesuaian');
+	await choose(page, 'Lokasi', CLINIC_SATU);
+	await page.getByLabel('Item', { exact: true }).click();
+	await page.getByPlaceholder('Cari kode atau nama').fill(SUPPLY.code);
+	await page.getByRole('option', { name: new RegExp(SUPPLY.code) }).click();
+	await page.getByRole('button', { name: 'Pilih', exact: true }).click();
+	await page.getByLabel('Jumlah', { exact: true }).fill('20');
+	await page.getByLabel('Alasan').fill('Stok uji coba E2E');
+	await page.getByRole('button', { name: 'Catat' }).click();
+	await expect(page.getByText('Pergerakan stok dicatat.')).toBeVisible();
+}
+
+test('kunjungan tanpa dokter: biodata, asesmen, obat, selesai, stok berkurang (D-67, D-68)', async ({
+	browser
+}) => {
+	await addClinicStock(await browser.newPage());
+	const nurse = await browser.newPage();
+	await login(nurse, NURSE_SATU);
+	const stockBefore = await readStock(nurse);
+
+	const patient = uniquePatient('PASIEN TANPA DOKTER');
+	await registerVisit(nurse, patient);
+
+	// Isian yang belum disimpan menahan tombol selesai.
+	const finish = nurse.getByRole('button', { name: 'Selesaikan kunjungan' });
+	await nurse.getByLabel('Keluhan utama').fill('Tangan tergores');
+	await expect(finish).toBeDisabled();
+	await fillAssessment(nurse, 'Tangan tergores');
+	await expect(finish).toBeEnabled();
+
+	await nurse.getByLabel('Obat atau BHP').click();
+	await nurse.getByPlaceholder('Cari kode atau nama').fill(SUPPLY.code);
+	await nurse.getByRole('option', { name: new RegExp(SUPPLY.code) }).click();
+	await nurse.getByLabel('Jumlah', { exact: true }).fill('3');
+	await nurse.getByRole('button', { name: 'Beri obat' }).click();
+	await expect(nurse.getByText(`${SUPPLY.name}, 3 pasang`)).toBeVisible();
+
+	await finish.click();
+	const dialog = nurse.getByRole('dialog');
+	await choose(nurse, 'Hasil kunjungan', 'Pulang');
+	await dialog.getByLabel('Catatan penutup').fill('Luka dibersihkan dan dibalut');
+	await submitDialog(dialog, 'Selesai dan kunci');
+	await expect(nurse.getByText(/^Pulang,/)).toBeVisible();
+	await expect(nurse.getByRole('button', { name: 'Simpan asesmen' })).toHaveCount(0);
+
+	await open(nurse, `/kunjungan/riwayat?cari=${patient.employeeNumber}`);
+	const row = nurse.getByRole('row').filter({ hasText: patient.name });
+	await expect(row.getByRole('cell').nth(5)).toHaveText(/^\d+ mnt$/);
+	expect(await readStock(nurse)).toBe(stockBefore - 3);
+});
+
+test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanpa diagnosis (D-66)', async ({
+	browser
+}) => {
+	const nurse = await browser.newPage();
+	const doctor = await browser.newPage();
+	await login(nurse, NURSE_SATU);
+	await login(doctor, DOCTOR_SATU);
+
+	const path = await registerVisit(nurse, uniquePatient('PASIEN DENGAN DOKTER'));
+	await fillAssessment(nurse, 'Demam dan batuk');
+	await nurse.getByRole('button', { name: 'Kirim ke dokter' }).click();
+	await expect(nurse.getByText('Menunggu dokter').first()).toBeVisible();
+
+	await open(doctor, path);
+	await doctor.getByRole('button', { name: 'Mulai periksa' }).click();
+	await doctor.getByLabel('Subjective').fill('Demam 2 hari, batuk kering');
+	await doctor.getByLabel('Objective').fill('Faring hiperemis');
+	await doctor.getByLabel('Assessment').fill('ISPA');
+	await doctor.getByLabel('Plan').fill('Istirahat, minum obat');
+	await doctor.getByRole('button', { name: 'Tambah diagnosis' }).click();
+	await doctor.getByPlaceholder('Cari kode atau nama penyakit').fill('J06.9');
+	await doctor.getByRole('option', { name: /J06\.9/ }).click();
+	await doctor.getByRole('button', { name: 'Simpan SOAP' }).click();
+	await expect(doctor.getByText('SOAP disimpan.')).toBeVisible();
+
+	await doctor.getByRole('button', { name: 'Observasi' }).click();
+	const observation = doctor.getByRole('dialog');
+	await observation.getByLabel('Catatan observasi').fill('Pantau suhu 30 menit');
+	await submitDialog(observation, 'Observasi');
+	await doctor.getByRole('button', { name: 'Evaluasi ulang' }).click();
+
+	await doctor.getByRole('button', { name: 'Buat surat sakit' }).click();
+	const letterDialog = doctor.getByRole('dialog');
+	await submitDialog(letterDialog, 'Buat surat');
+
+	await doctor.getByRole('button', { name: 'Selesaikan kunjungan' }).click();
+	const dialog = doctor.getByRole('dialog');
+	await choose(doctor, 'Hasil kunjungan', 'Pulang');
+	await dialog.getByLabel('Catatan penutup').fill('Istirahat di rumah');
+	await submitDialog(dialog, 'Selesai dan kunci');
+	await expect(doctor.getByText(/^Pulang,/)).toBeVisible();
+
+	await doctor.getByRole('link', { name: 'PDF' }).click();
+	await expect(heading(doctor, 'Surat keterangan sakit')).toBeVisible();
+	await expect(doctor.getByText('1 hari')).toBeVisible();
+	await expect(doctor.getByText(/J06|ISPA/)).toHaveCount(0);
+});
+
+test('ringkasan MCU tampil untuk pasien yang cocok (AC-21)', async ({ page }) => {
+	await login(page, NURSE_SATU);
+	await startVisit(page, {
+		name: 'BUDI SANTOSO',
+		employeeNumber: 'EMP-0012',
+		birthDate: '1990-05-12',
+		sex: 'Laki-laki'
+	});
+
+	await expect(page.getByText('Kolesterol sedikit tinggi')).toBeVisible();
+	await cancelVisit(page);
+});
+
+test('medicalcitra gangguan: kunjungan tetap bisa dicatat (AC-IHC-02)', async ({ page }) => {
+	await login(page, NURSE_SATU);
+	await startVisit(page, {
+		name: 'PASIEN GANGGUAN SERVER',
+		employeeNumber: 'EMP-0500',
+		birthDate: '1985-07-07',
+		sex: 'Laki-laki'
+	});
+
+	await expect(page.getByText('Ringkasan MCU belum tersedia.')).toBeVisible();
+	await fillAssessment(page, 'Pusing');
+	await cancelVisit(page);
+});
+
+test('PIC ditolak dan perawat klinik lain mendapat 404 (ERR-17)', async ({ browser }) => {
+	const nurse = await browser.newPage();
+	await login(nurse, NURSE_SATU);
+	const path = await registerVisit(nurse, uniquePatient('PASIEN LINTAS KLINIK'));
+
+	const pic = await browser.newPage();
+	await login(pic, 'pic.satu@ihc.test');
+	expect((await pic.goto('/kunjungan'))?.status()).toBe(403);
+	expect((await pic.goto(path))?.status()).toBe(403);
+
+	const otherNurse = await browser.newPage();
+	await login(otherNurse, 'perawat.dua@ihc.test');
+	expect((await otherNurse.goto(path))?.status()).toBe(404);
+
+	await cancelVisit(nurse);
+});
+
+test('pindah antar-kunjungan tidak membawa isian pasien lain', async ({ page }) => {
+	await login(page, NURSE_SATU);
+	const first = uniquePatient('PASIEN PERTAMA');
+	const firstPath = await registerVisit(page, first);
+	const second = uniquePatient('PASIEN KEDUA');
+	const secondPath = await registerVisit(page, second);
+
+	// Navigasi langsung antar dua kunjungan memakai komponen halaman yang sama.
+	await page.getByLabel('Keluhan utama').fill('Keluhan pasien kedua');
+	await page
+		.locator('main')
+		.last()
+		.evaluate((main, href) => {
+			const link = document.createElement('a');
+			link.href = href;
+			link.textContent = 'Pindah';
+			main.prepend(link);
+		}, firstPath);
+	await page.getByRole('link', { name: 'Pindah' }).click();
+	await expect(heading(page, first.name)).toBeVisible();
+	await expect(page.getByLabel('Keluhan utama')).toHaveValue('');
+	await cancelVisit(page);
+
+	await open(page, secondPath);
+	await cancelVisit(page);
+});
+
+test('hover di antrean tidak memuat rekam medis, karena akan tercatat sebagai akses', async ({
+	page
+}) => {
+	await login(page, NURSE_SATU);
+	const patient = uniquePatient('PASIEN ANTREAN');
+	const path = await registerVisit(page, patient);
+	await open(page, '/kunjungan');
+
+	const loaded: string[] = [];
+	page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
+	const row = page.getByRole('row').filter({ hasText: patient.name });
+	const link = row.getByRole('link', { name: 'Lihat' });
+	await link.hover();
+	await page.waitForTimeout(500);
+	expect(loaded.filter((pathname) => pathname.startsWith(path))).toEqual([]);
+
+	await link.click();
+	await expect(heading(page, patient.name)).toBeVisible();
+	expect(loaded.filter((pathname) => pathname.startsWith(path))).not.toEqual([]);
+	await cancelVisit(page);
+});

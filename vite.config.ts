@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config';
+import { loadEnv } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
 	plugins: [
 		tailwindcss(),
 		sveltekit({
@@ -17,16 +18,28 @@ export default defineConfig({
 	],
 	test: {
 		expect: { requireAssertions: true },
+		env: loadEnv(mode, process.cwd(), ''),
 		projects: [
 			{
 				extends: './vite.config.ts',
 				test: {
-					name: 'server',
+					name: 'unit',
 					environment: 'node',
-					include: ['src/**/*.{test,spec}.{js,ts}'],
-					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
+					include: ['src/**/*.test.ts'],
+					exclude: ['src/**/*.integration.test.ts']
+				}
+			},
+			{
+				extends: './vite.config.ts',
+				test: {
+					name: 'integration',
+					environment: 'node',
+					include: ['src/**/*.integration.test.ts'],
+					globalSetup: ['./src/lib/server/db/test/global-setup.ts'],
+					// Satu DB test bersama; file dijalankan berurutan supaya transaksi tidak saling kunci.
+					fileParallelism: false
 				}
 			}
 		]
 	}
-});
+}));

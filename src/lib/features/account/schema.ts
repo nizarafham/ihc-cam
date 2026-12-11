@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ROLE_SCOPE_KIND, ROLES, SCOPE_KIND, type Role } from './constants';
+import { ROLE_SCOPE_KIND, ROLES, SCOPE_KIND, type Role } from './constants.ts';
 
 const roleField = z.enum(ROLES as [Role, ...Role[]], { error: 'Pilih role.' });
 const companyIdField = z.string().trim().max(64);
@@ -8,9 +8,16 @@ const requiresCompany = (role: Role) => ROLE_SCOPE_KIND[role] === SCOPE_KIND.COM
 
 const accessShape = { role: roleField, companyId: companyIdField.default('') };
 
-function companyRequiredForScopedRole(value: { role: Role; companyId: string }, ctx: z.RefinementCtx) {
+function companyRequiredForScopedRole(
+	value: { role: Role; companyId: string },
+	ctx: z.RefinementCtx
+) {
 	if (requiresCompany(value.role) && !value.companyId) {
-		ctx.addIssue({ code: 'custom', path: ['companyId'], message: 'Pilih perusahaan untuk role ini.' });
+		ctx.addIssue({
+			code: 'custom',
+			path: ['companyId'],
+			message: 'Pilih perusahaan untuk role ini.'
+		});
 	}
 }
 
@@ -36,9 +43,13 @@ export const clinicSchema = z.object({
 	name: z.string().trim().min(1, { error: 'Nama klinik wajib diisi.' }).max(255)
 });
 
+export const clinicStatusSchema = z.object({
+	clinicId: z.coerce.number().int().positive(),
+	isActive: z.enum(['true', 'false']).transform((value) => value === 'true')
+});
+
 export const userListQuerySchema = z.object({
-	cari: z.string().trim().max(100).default(''),
-	halaman: z.coerce.number().int().min(1).default(1)
+	cari: z.string().trim().max(100).default('').catch('')
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;

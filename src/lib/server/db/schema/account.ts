@@ -7,7 +7,7 @@ import {
 	uniqueIndex,
 	varchar
 } from 'drizzle-orm/mysql-core';
-import { user } from './auth';
+import { user } from './auth.ts';
 
 // Daftar perusahaan yang dilayani IHC, bukan master perusahaan (master ada di medicalcitra, D-01).
 // company_id unik karena satu perusahaan punya satu klinik (D-44).

@@ -1,0 +1,167 @@
+import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import type { DateRange, ListWindow } from '#lib/list-query.ts';
+import { alias } from 'drizzle-orm/mysql-core';
+import { caseById } from '#lib/server/db/case-by-id.ts';
+import type { DbOrTx } from '#lib/server/db/create-db.ts';
+import { timeInRange } from '#lib/server/db/date-range.ts';
+import {
+	clinics,
+	inventoryBatches,
+	inventoryItems,
+	inventoryLocations,
+	stockReturnLines,
+	stockReturns,
+	units,
+	user
+} from '#lib/server/db/schema/index.ts';
+import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
+import type { StockReturnStatus } from './constants.ts';
+
+// null = semua lokasi (Farmasi CAM); selain itu hanya lokasi klinik dalam scope.
+export type ReturnFilter = {
+	locationIds: number[] | null;
+	status: StockReturnStatus | null;
+	range: DateRange;
+};
+
+function locationCondition(locationIds: number[] | null): SQL | undefined {
+	if (locationIds === null) return undefined;
+	if (locationIds.length === 0) return sql`false`;
+	return inArray(stockReturns.locationId, locationIds);
+}
+
+function listCondition(filter: ReturnFilter) {
+	return and(
+		locationCondition(filter.locationIds),
+		filter.status ? eq(stockReturns.status, filter.status) : undefined,
+		timeInRange(stockReturns.sentAt, filter.range)
+	);
+}
+
+const RETURN_ORDER: SortOptions = {
+	no: [[stockReturns.id, desc]],
+	tanggal: [
+		[stockReturns.sentAt, asc],
+		[stockReturns.id, asc]
+	]
+};
+
+const senders = alias(user, 'senders');
+const receivers = alias(user, 'receivers');
+
+export async function listReturns(db: DbOrTx, filter: ReturnFilter & ListWindow) {
+	return db
+		.select({
+			id: stockReturns.id,
+			status: stockReturns.status,
+			clinicName: clinics.name,
+			sentAt: stockReturns.sentAt,
+			senderName: senders.name,
+			lineCount: count(stockReturnLines.id)
+		})
+		.from(stockReturns)
+		.innerJoin(inventoryLocations, eq(inventoryLocations.id, stockReturns.locationId))
+		.innerJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
+		.innerJoin(senders, eq(senders.id, stockReturns.sentBy))
+		.leftJoin(stockReturnLines, eq(stockReturnLines.returnId, stockReturns.id))
+		.where(listCondition(filter))
+		.groupBy(stockReturns.id, clinics.name, senders.name)
+		.orderBy(...sortOrder(RETURN_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countReturns(db: DbOrTx, filter: ReturnFilter) {
+	const [row] = await db.select({ total: count() }).from(stockReturns).where(listCondition(filter));
+	return row?.total ?? 0;
+}
+
+export async function findReturnById(db: DbOrTx, returnId: number) {
+	const [row] = await db
+		.select({
+			id: stockReturns.id,
+			status: stockReturns.status,
+			locationId: stockReturns.locationId,
+			companyId: clinics.companyId,
+			clinicName: clinics.name,
+			reason: stockReturns.reason,
+			sentAt: stockReturns.sentAt,
+			senderName: senders.name,
+			receivedAt: stockReturns.receivedAt,
+			receiverName: receivers.name
+		})
+		.from(stockReturns)
+		.innerJoin(inventoryLocations, eq(inventoryLocations.id, stockReturns.locationId))
+		.innerJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
+		.innerJoin(senders, eq(senders.id, stockReturns.sentBy))
+		.leftJoin(receivers, eq(receivers.id, stockReturns.receivedBy))
+		.where(eq(stockReturns.id, returnId));
+	return row;
+}
+
+export async function listReturnLines(db: DbOrTx, returnId: number) {
+	return db
+		.select({
+			id: stockReturnLines.id,
+			itemId: stockReturnLines.itemId,
+			itemCode: inventoryItems.code,
+			itemName: inventoryItems.name,
+			baseUnitName: units.name,
+			batchId: stockReturnLines.batchId,
+			batchNumber: inventoryBatches.batchNumber,
+			expiresOn: inventoryBatches.expiresOn,
+			qtySentBase: stockReturnLines.qtySentBase,
+			qtyReceivedBase: stockReturnLines.qtyReceivedBase
+		})
+		.from(stockReturnLines)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, stockReturnLines.itemId))
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.innerJoin(inventoryBatches, eq(inventoryBatches.id, stockReturnLines.batchId))
+		.where(eq(stockReturnLines.returnId, returnId))
+		.orderBy(asc(stockReturnLines.id));
+}
+
+export async function insertReturn(
+	db: DbOrTx,
+	values: { locationId: number; status: StockReturnStatus; reason: string; sentBy: string }
+): Promise<number> {
+	const [row] = await db.insert(stockReturns).values(values).$returningId();
+	if (!row) throw new Error('Insert stock_returns tidak mengembalikan id');
+	return row.id;
+}
+
+export async function insertReturnLines(
+	db: DbOrTx,
+	rows: { returnId: number; itemId: number; batchId: number; qtySentBase: number }[]
+) {
+	if (rows.length === 0) return;
+	await db.insert(stockReturnLines).values(rows);
+}
+
+// Hanya berhasil jika status masih `from`; mengembalikan jumlah baris yang berubah (0 atau 1).
+export async function updateStatusIf(
+	db: DbOrTx,
+	returnId: number,
+	from: StockReturnStatus,
+	to: StockReturnStatus,
+	values: { receivedBy: string; receivedAt: Date }
+): Promise<number> {
+	const [result] = await db
+		.update(stockReturns)
+		.set({ ...values, status: to })
+		.where(and(eq(stockReturns.id, returnId), eq(stockReturns.status, from)));
+	return result.affectedRows;
+}
+
+export async function setReceivedQuantities(db: DbOrTx, rows: { id: number; qty: number }[]) {
+	if (rows.length === 0) return;
+	await db
+		.update(stockReturnLines)
+		.set({ qtyReceivedBase: caseById(stockReturnLines.id, rows) })
+		.where(
+			inArray(
+				stockReturnLines.id,
+				rows.map((row) => row.id)
+			)
+		);
+}

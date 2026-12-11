@@ -1,0 +1,48 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1796807399328,
+      "tag": "0000_fondasi_akun_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1796827387540,
+      "tag": "0001_fase2_master_stok",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1796827393580,
+      "tag": "0002_lokasi_stok",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1796961141677,
+      "tag": "0003_fase3_kunjungan",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796961173361,
+      "tag": "0004_icd10_umum",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796975877475,
+      "tag": "0005_indeks_tanggal",
+      "breakpoints": true
+    }
+  ]
+}

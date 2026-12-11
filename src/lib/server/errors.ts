@@ -1,14 +1,16 @@
 import { error } from '@sveltejs/kit';
 
 // Pesan di sini tampil ke user: bahasa Indonesia, tanpa detail teknis.
+// Tanpa parameter property, supaya file ini bisa dijalankan Node type stripping (script seed).
 export class AppError extends Error {
-	constructor(
-		readonly status: number,
-		readonly userMessage: string,
-		options?: ErrorOptions
-	) {
+	readonly status: number;
+	readonly userMessage: string;
+
+	constructor(status: number, userMessage: string, options?: ErrorOptions) {
 		super(userMessage, options);
 		this.name = new.target.name;
+		this.status = status;
+		this.userMessage = userMessage;
 	}
 }
 

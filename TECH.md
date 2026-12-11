@@ -16,12 +16,12 @@ Keputusan stack: D-20. Aturan proyek ada di `CLAUDE.md`.
 | Tabel | Data Table shadcn-svelte + `@tanstack/table-core` |
 | Test | Vitest (unit dan integrasi DB), Playwright (alur utama) |
 | Lint dan format | ESLint (typescript-eslint, eslint-plugin-svelte), Prettier (+ plugin svelte dan tailwind), svelte-check |
-| Deploy | `@sveltejs/adapter-node` dalam Docker |
+| Deploy | `@sveltejs/adapter-node` |
 | Package manager | pnpm. Versi semua dependency dikunci lewat `pnpm-lock.yaml`. |
  
 ## Setup awal (sekali)
  
-1. `npx sv create` → SvelteKit minimal, TypeScript, add-on: `tailwindcss`, `eslint`, `prettier`, `vitest`, `playwright`, `drizzle` (mysql + mysql2, dengan Docker), `better-auth`, `sveltekit-adapter` (node).
+1. `npx sv create` → SvelteKit minimal, TypeScript, add-on: `tailwindcss`, `eslint`, `prettier`, `vitest`, `playwright`, `drizzle` (mysql + mysql2, tanpa Docker), `better-auth`, `sveltekit-adapter` (node).
 2. `npx shadcn-svelte@latest init`, lalu tambah komponen lewat `npx shadcn-svelte@latest add <nama>`.
 3. Lengkapi script di bagian Perintah dan aturan ESLint di bagian Lint.
  
@@ -30,7 +30,7 @@ Keputusan stack: D-20. Aturan proyek ada di `CLAUDE.md`.
 | Tujuan | Perintah |
 |---|---|
 | Install | `pnpm install` |
-| DB lokal | `docker compose up -d` |
+| DB lokal | MySQL 8.4 terpasang di mesin (tanpa Docker). Buat database `ihc` dan `ihc_test`, lalu isi `.env`. |
 | Dev | `pnpm dev` |
 | Typecheck | `pnpm check` |
 | Lint | `pnpm lint` |
@@ -55,7 +55,7 @@ src/
   lib/
     components/ui/               # shadcn-svelte, hanya lewat CLI
     components/shared/
-    features/<fitur>/            # encounter, inventory, patient, pic, account
+    features/<fitur>/            # account, catalog, inventory, purchasing, stock-request, stock-return, patient, encounter, dispensing, letter, pic
       components/                # komponen Svelte milik fitur
       schema.ts                  # zod, dipakai client dan server
       constants.ts               # status dan jenis transaksi
@@ -97,8 +97,9 @@ Penamaan dan tipe:
 - PK: `bigint unsigned auto_increment`. Tabel Better Auth mengikuti schema hasil generate-nya.
 - ID dari medicalcitra (`patient_id`, `company_id`) disimpan sebagai `varchar(64)` tanpa foreign key.
 - Waktu: `datetime(3)` dalam UTC. Koneksi `mysql2` memakai `timezone: 'Z'`. Konversi ke Asia/Jakarta hanya saat ditampilkan.
+- Tanggal kalender tanpa jam (kedaluwarsa, tanggal faktur): `date` dalam mode string `YYYY-MM-DD`, supaya tidak bergeser zona waktu.
 - Uang: `decimal(15,2)`. Tidak pernah `float` atau `double`. Perhitungan di SQL atau di `lib/money.ts` dalam integer sen.
-- Jumlah stok: `int` dalam satuan dasar item (usulan GAP-INV-02).
+- Jumlah stok: `int` dalam satuan dasar item (D-47).
 - Status: `varchar(32)` dengan nilai dari `constants.ts`.
 - Master tidak dihapus. Pakai `is_active`.
  
@@ -106,14 +107,14 @@ Query:
 - Pakai query builder SQL-like (`select`, `innerJoin`, `leftJoin`). Jangan pakai Relational Queries, karena API-nya berubah di Drizzle v1.
 - Tidak ada query atau panggilan HTTP di dalam loop. Ambil sekaligus dengan JOIN atau `inArray()`.
 - Daftar memakai paginasi di server dan hanya memilih kolom yang dipakai.
-- Ledger dan audit log memakai paginasi keyset (`id < cursor`), bukan OFFSET.
+- Semua daftar, termasuk ledger dan audit log, memakai nomor halaman (OFFSET) lewat `lib/list-query.ts`, karena user memilih nomor halaman.
 - MySQL tidak punya `RETURNING`. Pakai `$returningId()`, lalu select jika butuh baris lengkap.
 - Setiap foreign key dan kolom filter daftar diberi index di migrasi yang sama.
  
 Transaksi:
 - Fungsi repository menerima `db` atau `tx` sebagai argumen pertama, supaya bisa dipanggil di dalam transaksi.
 - Service yang mengubah lebih dari satu tabel membungkusnya dengan `db.transaction()`.
-- Stok: `inventory_ledger` adalah sumber kebenaran. `inventory_balances` (item, lokasi, batch) diperbarui di transaksi yang sama, setelah barisnya dikunci dengan `.for('update')`. Lokasi adalah gudang farmasi CAM atau klinik IHC (D-41). Kunci batch bergantung GAP-INV-03, dijawab sebelum migrasi Fase 2.
+- Stok: `inventory_ledger` adalah sumber kebenaran. `inventory_balances` (item, lokasi, batch) diperbarui di transaksi yang sama, setelah barisnya dikunci dengan `.for('update')`. Lokasi adalah gudang farmasi CAM atau klinik IHC (D-41). Batch hanya diisi untuk item dengan penanda wajib batch (D-48).
 - Ada test yang memastikan saldo `inventory_balances` sama dengan SUM ledger.
  
 ## Auth
@@ -132,6 +133,8 @@ Transaksi:
 - Tabel besar (stok, ledger, kunjungan): paginasi, sort, dan filter di server. TanStack hanya untuk tampilan.
 - Warna, jarak, dan radius dari token tema. Tanpa kode hex, nilai arbitrer Tailwind, atau inline style.
 - Setiap halaman data punya state loading, kosong, dan error.
+- Setiap tabel punya kolom `No.` dan, jika ada aksi, kolom `Aksi` berisi tombol ikon + teks. Nama dan nomor bukan link. Isi tabel rata tengah (`layout.css`).
+- Judul halaman lewat `PageHeader`, tanpa kalimat penjelasan. Filter halaman lewat `FilterMenu` di kanan judul, filter tanggal lewat `DateHead` di kepala kolom.
 - Format lewat `lib/format.ts`: `Intl` dengan locale `id-ID`, zona `Asia/Jakarta`, mata uang IDR.
  
 ## Lint
@@ -152,7 +155,7 @@ Aturan ESLint yang wajib error:
 ## Test
  
 - Unit: service (transisi status, perhitungan stok, aturan akses).
-- Integrasi: repository terhadap MySQL test di Docker. Setiap test berjalan di transaksi yang di-rollback.
+- Integrasi: repository terhadap database `ihc_test` (`TEST_DATABASE_URL`). Setiap test berjalan di transaksi yang di-rollback.
 - E2E: check-in → asesmen → SOAP → dispensing → stok berkurang. Login PIC tidak melihat SOAP.
 - Data test hanya dummy.
  
@@ -166,6 +169,8 @@ Aturan ESLint yang wajib error:
 | `MEDICALCITRA_MODE` | `mock` atau `live` |
 | `MEDICALCITRA_API_URL` | URL API ringkasan (D-38) |
 | `MEDICALCITRA_API_KEY` | Kunci API server-ke-server |
+| `TEST_DATABASE_URL` | Koneksi MySQL khusus test integrasi (`ihc_test`) |
+| `SEED_PASSWORD` | Password akun dari `pnpm db:seed`, termasuk superadmin pertama (D-46) |
  
 `.env` tidak pernah di-commit. Contohnya di `.env.example` tanpa nilai asli.
  
