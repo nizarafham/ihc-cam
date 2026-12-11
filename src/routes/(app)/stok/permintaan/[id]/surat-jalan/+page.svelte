@@ -33,7 +33,7 @@
 			href={resolve('/(app)/stok/permintaan/[id]', { id: String(request.id) })}
 			label="Permintaan"
 		/>
-		<Button variant="outline" onclick={() => window.print()}>
+		<Button variant="secondary" onclick={() => window.print()}>
 			<PrinterIcon />
 			PDF
 		</Button>

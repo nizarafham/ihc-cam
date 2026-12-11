@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -34,11 +34,20 @@
 
 	let { data, plans }: { data: SuperValidated<ShipInput>; plans: Plan[] } = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ id: 'ship', dataType: 'json', validators: zod4Client(shipSchema) }
+		{
+			id: 'ship',
+			dataType: 'json',
+			validators: zod4Client(shipSchema),
+			confirm: {
+				title: 'Kirim barang ke klinik?',
+				description: 'Stok gudang langsung berkurang.',
+				label: 'Kirim'
+			}
+		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	// Satu urutan untuk tabel batch semua item.
 	let sort = $state.raw(DEFAULT_SORT);
@@ -78,12 +87,6 @@
 </script>
 
 <form method="POST" action="?/kirim" class="space-y-6" use:enhance>
-	{#if $message}
-		<Alert.Root variant="destructive">
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	{#each plans as plan (plan.requestItemId)}
 		<div class="space-y-2">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -130,7 +133,7 @@
 								<Table.Cell class="font-mono text-sm">{batch.batchNumber || '-'}</Table.Cell>
 								<Table.Cell>
 									{batch.expiresOn ? formatCalendarDate(batch.expiresOn) : '-'}
-									{#if batch.isExpired}<Badge variant="destructive">Kedaluwarsa</Badge>{/if}
+									{#if batch.isExpired}<StatusBadge tone="danger">Kedaluwarsa</StatusBadge>{/if}
 								</Table.Cell>
 								<Table.Cell>{formatNumber(batch.qty)} {plan.baseUnitName}</Table.Cell>
 								<Table.Cell>

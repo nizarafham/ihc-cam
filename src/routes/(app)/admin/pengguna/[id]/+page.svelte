@@ -1,48 +1,28 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { enhance as kitEnhance } from '$app/forms';
 	import BanIcon from '@lucide/svelte/icons/ban';
-	import { untrack } from 'svelte';
-	import { superForm } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+	import ActionButton from '#lib/components/shared/action-button.svelte';
+	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
+	import FormDialog from '#lib/components/shared/form-dialog.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import {
-		ROLE_LABEL,
-		ROLE_SCOPE_KIND,
-		SCOPE_KIND,
-		type Role
-	} from '#lib/features/account/constants.ts';
-	import { accessSchema } from '#lib/features/account/schema.ts';
+	import AccessForm from '#lib/features/account/components/access-form.svelte';
+	import { ROLE_LABEL } from '#lib/features/account/constants.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
 	import { numberRows } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
-	let { data, form: actionData }: PageProps = $props();
-
-	// superforms memperbarui form sendiri lewat enhance; hanya nilai awal yang dipakai.
-	const accessForm = superForm(
-		untrack(() => data.form),
-		{ validators: zod4Client(accessSchema) }
-	);
-	const { form: formData, enhance, message, submitting } = accessForm;
+	let { data }: PageProps = $props();
 
 	let sort = $state.raw(DEFAULT_SORT);
 	const accessRows = $derived(numberRows(data.access, sort));
 
-	const needsCompany = $derived(ROLE_SCOPE_KIND[$formData.role] === SCOPE_KIND.COMPANY);
-	const companyLabel = $derived(
-		data.companies.find((company) => company.companyId === $formData.companyId)?.companyName ??
-			'Pilih perusahaan'
-	);
+	const toggleLabel = $derived(data.user.isActive ? 'Nonaktifkan akun' : 'Aktifkan akun');
+	const toggleTone = $derived(data.user.isActive ? 'danger' : 'success');
 </script>
 
 <svelte:head>
@@ -56,31 +36,26 @@
 		back={{ href: resolve('/(app)/admin/pengguna'), label: 'Pengguna' }}
 	/>
 
-	{#if actionData?.notice}
-		<Alert.Root>
-			<Alert.Description>{actionData.notice}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Status akun</Card.Title>
 			<Card.Description>Dibuat {formatDateTime(data.user.createdAt)}</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex items-center gap-4">
-			<Badge variant={data.user.isActive ? 'outline' : 'destructive'}>
-				{data.user.isActive ? 'Aktif' : 'Nonaktif'}
-			</Badge>
+			<ActiveBadge isActive={data.user.isActive} />
 			{#if data.canManage}
-				<form
-					method="POST"
+				<ActionButton
 					action={data.user.isActive ? '?/nonaktifkan' : '?/aktifkan'}
-					use:kitEnhance
+					confirm={{
+						title: `${toggleLabel} ${data.user.name}?`,
+						label: toggleLabel,
+						tone: toggleTone
+					}}
+					tone={toggleTone}
+					size="sm"
 				>
-					<Button type="submit" variant={data.user.isActive ? 'destructive' : 'outline'} size="sm">
-						{data.user.isActive ? 'Nonaktifkan akun' : 'Aktifkan akun'}
-					</Button>
-				</form>
+					{toggleLabel}
+				</ActionButton>
 			{/if}
 		</Card.Content>
 	</Card.Root>
@@ -88,8 +63,22 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Akses</Card.Title>
+			{#if data.roles.length > 0 && data.user.isActive}
+				<Card.Action>
+					<FormDialog label="Beri akses" icon={KeyRoundIcon} title="Beri akses" size="sm">
+						{#snippet children(close)}
+							<AccessForm
+								data={data.form}
+								roles={data.roles}
+								companies={data.companies}
+								onDone={close}
+							/>
+						{/snippet}
+					</FormDialog>
+				</Card.Action>
+			{/if}
 		</Card.Header>
-		<Card.Content class="space-y-6">
+		<Card.Content>
 			{#if data.access.length === 0}
 				<p class="text-sm text-muted-foreground">Belum ada akses dalam cakupan Anda.</p>
 			{:else}
@@ -115,75 +104,26 @@
 								<Table.Cell>{access.companyName ?? 'Semua'}</Table.Cell>
 								<Table.Cell>
 									{#if data.roles.includes(access.role)}
-										<form method="POST" action="?/cabutAkses" use:kitEnhance>
-											<input type="hidden" name="role" value={access.role} />
-											<input type="hidden" name="companyId" value={access.companyId ?? ''} />
-											<Button type="submit" variant="outline" size="sm">
-												<BanIcon />
-												Cabut
-											</Button>
-										</form>
+										<ActionButton
+											action="?/cabutAkses"
+											confirm={{
+												title: `Cabut akses ${ROLE_LABEL[access.role]}?`,
+												label: 'Cabut',
+												tone: 'danger'
+											}}
+											fields={{ role: access.role, companyId: access.companyId ?? '' }}
+											tone="danger"
+											size="sm"
+										>
+											<BanIcon />
+											Cabut
+										</ActionButton>
 									{/if}
 								</Table.Cell>
 							</Table.Row>
 						{/each}
 					</Table.Body>
 				</Table.Root>
-			{/if}
-
-			{#if data.roles.length > 0 && data.user.isActive}
-				<form method="POST" action="?/beriAkses" class="space-y-4" use:enhance>
-					<h2 class="font-medium">Beri akses</h2>
-					{#if $message}
-						<Alert.Root>
-							<Alert.Description>{$message}</Alert.Description>
-						</Alert.Root>
-					{/if}
-					<Form.Field form={accessForm} name="role">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Role</Form.Label>
-								<Select.Root
-									type="single"
-									name={props.name}
-									value={$formData.role}
-									onValueChange={(value) => ($formData.role = value as Role)}
-								>
-									<Select.Trigger {...props} class="w-full">
-										{ROLE_LABEL[$formData.role]}
-									</Select.Trigger>
-									<Select.Content>
-										{#each data.roles as role (role)}
-											<Select.Item value={role} label={ROLE_LABEL[role]} />
-										{/each}
-									</Select.Content>
-								</Select.Root>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-					{#if needsCompany}
-						<Form.Field form={accessForm} name="companyId">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Perusahaan</Form.Label>
-									<Select.Root type="single" name={props.name} bind:value={$formData.companyId}>
-										<Select.Trigger {...props} class="w-full">{companyLabel}</Select.Trigger>
-										<Select.Content>
-											{#each data.companies as company (company.companyId)}
-												<Select.Item value={company.companyId} label={company.companyName} />
-											{/each}
-										</Select.Content>
-									</Select.Root>
-								{/snippet}
-							</Form.Control>
-							<Form.FieldErrors />
-						</Form.Field>
-					{/if}
-					<Form.Button disabled={$submitting}>
-						{$submitting ? 'Menyimpan...' : 'Beri akses'}
-					</Form.Button>
-				</form>
 			{/if}
 		</Card.Content>
 	</Card.Root>

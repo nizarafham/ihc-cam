@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { ROLE_LABEL } from '#lib/features/account/constants.ts';
 	import { formatNumber } from '#lib/format.ts';
@@ -22,7 +22,7 @@
 		</Card.Header>
 		<Card.Content class="flex flex-wrap gap-2">
 			{#each data.roles as role (role)}
-				<Badge variant="secondary">{ROLE_LABEL[role]}</Badge>
+				<StatusBadge tone="info">{ROLE_LABEL[role]}</StatusBadge>
 			{:else}
 				<p class="text-sm text-muted-foreground">
 					Akun Anda belum punya role. Hubungi Admin IHC untuk mendapatkan akses.
@@ -36,9 +36,9 @@
 			<Card.Header>
 				<Card.Title class="flex items-center gap-2">
 					Stok Menipis
-					<Badge variant={data.lowStockCount > 0 ? 'destructive' : 'secondary'}>
+					<StatusBadge tone={data.lowStockCount > 0 ? 'danger' : 'success'}>
 						{formatNumber(data.lowStockCount)}
-					</Badge>
+					</StatusBadge>
 				</Card.Title>
 			</Card.Header>
 			{#if data.lowStockCount > 0}

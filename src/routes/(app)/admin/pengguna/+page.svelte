@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { ROLE_LABEL } from '#lib/features/account/constants.ts';
@@ -37,7 +38,7 @@
 	{#if data.total === 0}
 		<EmptyState title="Belum ada pengguna" />
 	{:else}
-		<Table.Root>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} sort={data.paging.sort} />
@@ -57,16 +58,14 @@
 						<Table.Cell>
 							<div class="flex flex-wrap justify-center gap-1">
 								{#each user.access as access (`${access.role}:${access.companyId}`)}
-									<Badge variant="secondary">
+									<StatusBadge tone="info">
 										{ROLE_LABEL[access.role]}{access.companyName ? ` · ${access.companyName}` : ''}
-									</Badge>
+									</StatusBadge>
 								{/each}
 							</div>
 						</Table.Cell>
 						<Table.Cell>
-							<Badge variant={user.isActive ? 'outline' : 'destructive'}>
-								{user.isActive ? 'Aktif' : 'Nonaktif'}
-							</Badge>
+							<ActiveBadge isActive={user.isActive} />
 						</Table.Cell>
 						<Table.Cell>
 							<ViewButton href={resolve('/(app)/admin/pengguna/[id]', { id: user.id })} />
@@ -74,8 +73,6 @@
 					</Table.Row>
 				{/each}
 			</Table.Body>
-		</Table.Root>
-
-		<ListPagination total={data.total} paging={data.paging} />
+		</ListTable>
 	{/if}
 </div>

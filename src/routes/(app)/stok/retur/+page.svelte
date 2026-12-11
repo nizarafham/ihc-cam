@@ -5,19 +5,17 @@
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import ReturnStatusBadge from '#lib/features/stock-return/components/return-status-badge.svelte';
 	import {
 		SENDER_ROLES,
-		STOCK_RETURN_STATUS,
 		STOCK_RETURN_STATUS_LABEL,
-		STOCK_RETURN_STATUSES,
-		type StockReturnStatus
+		STOCK_RETURN_STATUSES
 	} from '#lib/features/stock-return/constants.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
@@ -54,7 +52,7 @@
 	{#if data.total === 0}
 		<EmptyState title="Belum ada retur" />
 	{:else}
-		<Table.Root>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
@@ -78,13 +76,7 @@
 						</Table.Cell>
 						<Table.Cell>{formatNumber(stockReturn.lineCount)}</Table.Cell>
 						<Table.Cell>
-							<Badge
-								variant={stockReturn.status === STOCK_RETURN_STATUS.RECEIVED
-									? 'outline'
-									: 'secondary'}
-							>
-								{STOCK_RETURN_STATUS_LABEL[stockReturn.status as StockReturnStatus]}
-							</Badge>
+							<ReturnStatusBadge status={stockReturn.status} />
 						</Table.Cell>
 						<Table.Cell>
 							<ViewButton
@@ -94,8 +86,6 @@
 					</Table.Row>
 				{/each}
 			</Table.Body>
-		</Table.Root>
-
-		<ListPagination total={data.total} paging={data.paging} />
+		</ListTable>
 	{/if}
 </div>

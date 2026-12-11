@@ -5,7 +5,7 @@
 	let { href, label = 'Lihat' }: { href: string; label?: string } = $props();
 </script>
 
-<Button {href} variant="outline" size="sm">
+<Button {href} variant="secondary" size="sm">
 	<EyeIcon />
 	{label}
 </Button>

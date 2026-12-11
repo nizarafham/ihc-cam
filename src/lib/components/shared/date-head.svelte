@@ -93,7 +93,7 @@
 				<div class="flex gap-2">
 					<Button type="submit" size="sm">Terapkan</Button>
 					{#if hasRange}
-						<Button href={clearHref} variant="ghost" size="sm" onclick={close}>Hapus</Button>
+						<Button href={clearHref} variant="destructive" size="sm" onclick={close}>Hapus</Button>
 					{/if}
 				</div>
 			</form>

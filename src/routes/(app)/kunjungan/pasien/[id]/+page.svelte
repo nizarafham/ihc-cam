@@ -2,13 +2,11 @@
 	import { resolve } from '$app/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { untrack } from 'svelte';
-	import { superForm } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import VisitTable from '#lib/features/encounter/components/visit-table.svelte';
@@ -20,11 +18,15 @@
 
 	let { data }: PageProps = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data.form),
-		{ validators: zod4Client(patientSchema), resetForm: false }
+		{
+			validators: zod4Client(patientSchema),
+			resetForm: false,
+			confirm: { title: 'Simpan perubahan biodata?', label: 'Simpan' }
+		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	const patient = $derived(data.patient);
 	const canEdit = $derived(CLINICAL_ROLES.some((role) => data.roles.includes(role)));
@@ -50,6 +52,8 @@
 		{#if canEdit}
 			<ActionButton
 				action="{resolve('/(app)/kunjungan/baru')}?/mulai"
+				confirm={{ title: `Mulai kunjungan ${patient.name}?`, label: 'Mulai' }}
+				redirectText="Kunjungan dimulai."
 				fields={{ patientId: patient.id }}
 			>
 				<PlayIcon />
@@ -63,11 +67,6 @@
 		<Card.Content>
 			{#if canEdit}
 				<form method="POST" action="?/simpan" class="space-y-4" use:enhance>
-					{#if $message}
-						<Alert.Root>
-							<Alert.Description>{$message}</Alert.Description>
-						</Alert.Root>
-					{/if}
 					<input type="hidden" name="companyId" value={$formData.companyId} />
 					<PatientFields {form} />
 					<Form.Button disabled={$submitting}>
@@ -93,7 +92,6 @@
 			<EmptyState title="Belum ada kunjungan" />
 		{:else}
 			<VisitTable visits={data.history.visits} total={data.history.total} paging={data.paging} />
-			<ListPagination total={data.history.total} paging={data.paging} />
 		{/if}
 	</div>
 </div>

@@ -79,7 +79,7 @@
 		{#if data.permissions.hasDeliveryNote}
 			<Button
 				href={resolve('/(app)/stok/permintaan/[id]/surat-jalan', { id: String(request.id) })}
-				variant="outline"
+				variant="secondary"
 			>
 				<PrinterIcon />
 				PDF Surat Jalan

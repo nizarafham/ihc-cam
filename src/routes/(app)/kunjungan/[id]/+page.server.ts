@@ -79,9 +79,12 @@ export const actions: Actions = {
 	suratSakit: formAction('suratSakit', sickLeaveSchema, issueSickLeave, 'Surat dibuat.'),
 	suratRujukan: formAction('suratRujukan', referralSchema, issueReferral, 'Surat dibuat.'),
 
-	pindah: buttonAction(moveSchema, moveEncounter),
-	kecelakaanKerja: buttonAction(workAccidentSchema, (actor, encounterId, input, context) =>
-		setWorkAccident(actor, encounterId, input.isWorkAccident, context)
+	pindah: buttonAction(moveSchema, moveEncounter, 'Status kunjungan diubah.'),
+	kecelakaanKerja: buttonAction(
+		workAccidentSchema,
+		(actor, encounterId, input, context) =>
+			setWorkAccident(actor, encounterId, input.isWorkAccident, context),
+		'Tanda kecelakaan kerja diubah.'
 	),
 	batalObat: buttonAction(cancelDispensingSchema, cancelDispensing, 'Pemberian obat dibatalkan.'),
 	batalSurat: buttonAction(voidLetterSchema, voidLetter, 'Surat dibatalkan.')

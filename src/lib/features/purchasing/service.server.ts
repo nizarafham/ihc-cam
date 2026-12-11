@@ -24,12 +24,6 @@ export async function listSupplierPage(paging: Paging) {
 	return { suppliers, total };
 }
 
-export async function getSupplier(supplierId: number) {
-	const supplier = await repository.findSupplierById(db, supplierId);
-	if (!supplier) throw new NotFoundError();
-	return supplier;
-}
-
 function toSupplierValues(input: SupplierInput): repository.SupplierValues {
 	return { name: input.name, phone: input.phone || null, address: input.address || null };
 }

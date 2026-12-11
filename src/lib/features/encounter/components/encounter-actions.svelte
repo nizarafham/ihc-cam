@@ -22,6 +22,9 @@
 	const startLabel = $derived(
 		status === ENCOUNTER_STATUS.OBSERVATION ? 'Evaluasi ulang' : 'Mulai periksa'
 	);
+	const accidentLabel = $derived(
+		isWorkAccident ? 'Hapus tanda kecelakaan kerja' : 'Tandai kecelakaan kerja'
+	);
 </script>
 
 <div class="space-y-2">
@@ -31,6 +34,7 @@
 				label="Selesaikan kunjungan"
 				title="Selesaikan kunjungan"
 				description="Waktu selesai dicatat dan data kunjungan dikunci. Koreksi setelah ini hanya lewat addendum."
+				tone="success"
 				disabled={hasUnsaved}
 			>
 				{#snippet children(close)}
@@ -41,8 +45,8 @@
 		{#if permissions.canSendToDoctor}
 			<ActionButton
 				action="?/pindah"
+				confirm={{ title: 'Kirim pasien ke dokter?', label: 'Kirim' }}
 				fields={{ to: ENCOUNTER_STATUS.WAITING_DOCTOR }}
-				variant="outline"
 				disabled={hasUnsaved}
 			>
 				Kirim ke dokter
@@ -51,6 +55,7 @@
 		{#if permissions.canStartExam}
 			<ActionButton
 				action="?/pindah"
+				confirm={{ title: `${startLabel} pasien ini?`, label: startLabel }}
 				fields={{ to: ENCOUNTER_STATUS.WITH_DOCTOR }}
 				disabled={hasUnsaved}
 			>
@@ -60,8 +65,9 @@
 		{#if permissions.canTakeOver}
 			<ActionButton
 				action="?/pindah"
+				confirm={{ title: 'Ambil alih pemeriksaan ini?', label: 'Ambil alih', tone: 'warning' }}
 				fields={{ to: ENCOUNTER_STATUS.WITH_DOCTOR }}
-				variant="outline"
+				tone="warning"
 			>
 				Ambil alih pemeriksaan
 			</ActionButton>
@@ -74,6 +80,7 @@
 				action="?/pindah"
 				fields={{ to: ENCOUNTER_STATUS.OBSERVATION }}
 				reasonLabel="Catatan observasi"
+				tone="info"
 				disabled={hasUnsaved}
 			/>
 		{/if}
@@ -85,13 +92,19 @@
 					description="Tulis apa yang perlu dibetulkan perawat."
 					action="?/pindah"
 					fields={{ to: ENCOUNTER_STATUS.IN_NURSING }}
+					tone="warning"
 					disabled={hasUnsaved}
 				/>
 			{:else}
 				<ActionButton
 					action="?/pindah"
+					confirm={{
+						title: 'Kembalikan pasien ke perawat?',
+						label: 'Kembalikan',
+						tone: 'warning'
+					}}
 					fields={{ to: ENCOUNTER_STATUS.IN_NURSING }}
-					variant="outline"
+					tone="warning"
 					disabled={hasUnsaved}
 				>
 					Kembalikan ke perawat
@@ -101,10 +114,11 @@
 		{#if permissions.canCare}
 			<ActionButton
 				action="?/kecelakaanKerja"
+				confirm={{ title: `${accidentLabel}?`, label: 'Ya, ubah', tone: 'warning' }}
 				fields={{ isWorkAccident: String(!isWorkAccident) }}
-				variant="ghost"
+				tone="warning"
 			>
-				{isWorkAccident ? 'Hapus tanda kecelakaan kerja' : 'Tandai kecelakaan kerja'}
+				{accidentLabel}
 			</ActionButton>
 		{/if}
 		{#if permissions.canCancel}
@@ -114,7 +128,6 @@
 				description="Dipakai jika pasien pergi sebelum ditangani. Kunjungan yang dibatalkan tidak bisa dibuka lagi."
 				action="?/pindah"
 				fields={{ to: ENCOUNTER_STATUS.CANCELLED }}
-				variant="ghost"
 			/>
 		{/if}
 	</div>

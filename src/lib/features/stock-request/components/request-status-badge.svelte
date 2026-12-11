@@ -1,19 +1,18 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import {
-		STOCK_REQUEST_STATUS,
-		STOCK_REQUEST_STATUS_LABEL,
-		type StockRequestStatus
-	} from '../constants.ts';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
+	import type { Tone } from '#lib/components/shared/tone.ts';
+	import { STOCK_REQUEST_STATUS_LABEL, type StockRequestStatus } from '../constants.ts';
 
 	let { status }: { status: string } = $props();
 
+	const TONE: Record<StockRequestStatus, Tone> = {
+		SUBMITTED: 'warning',
+		APPROVED: 'info',
+		REJECTED: 'danger',
+		SHIPPED: 'info',
+		RECEIVED: 'success'
+	};
 	const value = $derived(status as StockRequestStatus);
-	const variant = $derived.by(() => {
-		if (value === STOCK_REQUEST_STATUS.REJECTED) return 'destructive';
-		if (value === STOCK_REQUEST_STATUS.RECEIVED) return 'outline';
-		return 'secondary';
-	});
 </script>
 
-<Badge {variant}>{STOCK_REQUEST_STATUS_LABEL[value]}</Badge>
+<StatusBadge tone={TONE[value]}>{STOCK_REQUEST_STATUS_LABEL[value]}</StatusBadge>

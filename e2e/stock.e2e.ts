@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { login, open } from './session.ts';
+import { confirm, login, notice, open } from './session.ts';
 
 const PHARMACIST = 'farmasi.cam@ihc.test';
 const NURSE_SATU = 'perawat.satu@ihc.test';
@@ -48,6 +48,7 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await pharmacist.getByRole('option', { name: /^box/ }).click();
 	await pharmacist.getByLabel('Harga beli per satuan').fill('25000');
 	await pharmacist.getByRole('button', { name: 'Simpan penerimaan' }).click();
+	await confirm(pharmacist, 'Simpan penerimaan');
 	await expect(pharmacist.getByRole('heading', { name: /^Faktur FKT-E2E-/ })).toBeVisible();
 	receiptPath = new URL(pharmacist.url()).pathname;
 	expect(await readStock(pharmacist, ITEM.code)).toBe(warehouseBefore + 20);
@@ -56,6 +57,7 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await pickItem(nurse, ITEM.code);
 	await nurse.getByLabel('Jumlah', { exact: true }).fill('15');
 	await nurse.getByRole('button', { name: 'Ajukan permintaan' }).click();
+	await confirm(nurse, 'Ajukan');
 	await expect(nurse.getByRole('heading', { name: /^Permintaan #\d+/ })).toBeVisible();
 	requestPath = new URL(nurse.url()).pathname;
 
@@ -63,20 +65,24 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await open(pharmacist, requestPath);
 	await pharmacist.getByLabel(`Jumlah disetujui ${ITEM.name}`).fill('10');
 	await pharmacist.getByRole('button', { name: 'Setujui' }).click();
+	await confirm(pharmacist, 'Setujui');
 	await expect(pharmacist.getByText('Alasan wajib diisi jika permintaan ditolak')).toBeVisible();
 	await expect(pharmacist.getByRole('heading', { name: /Diajukan$/ })).toBeVisible();
 
 	await pharmacist.getByLabel(/^Alasan/).fill('Stok gudang dibagi ke klinik lain');
 	await pharmacist.getByRole('button', { name: 'Setujui' }).click();
+	await confirm(pharmacist, 'Setujui');
 	await expect(pharmacist.getByRole('heading', { name: /Disetujui$/ })).toBeVisible();
 
 	// Usulan FEFO sudah 10 dari satu-satunya batch, jadi langsung dikirim tanpa alasan.
 	await pharmacist.getByRole('button', { name: 'Kirim ke klinik' }).click();
+	await confirm(pharmacist, 'Kirim');
 	await expect(pharmacist.getByRole('heading', { name: /Dikirim$/ })).toBeVisible();
 
 	await open(nurse, requestPath);
 	await nurse.getByLabel(`Jumlah diterima ${ITEM.name}`).fill('8');
 	await nurse.getByRole('button', { name: 'Konfirmasi terima' }).click();
+	await confirm(nurse, 'Konfirmasi terima');
 	await expect(nurse.getByRole('heading', { name: /Diterima$/ })).toBeVisible();
 	const row = nurse.getByRole('row').filter({ hasText: ITEM.code });
 	await expect(row.getByRole('cell').last()).toHaveText('2 pcs');
@@ -125,15 +131,19 @@ test('perawat klinik lain mendapat 404 untuk permintaan klinik Satu (ERR-17)', a
 
 test('form edit menampilkan nilai baru setelah disimpan, bukan nilai lama', async ({ page }) => {
 	await login(page, PHARMACIST);
-	await page.goto('/stok/pemasok');
+	await open(page, '/stok/pemasok?tampil=20');
 	const row = page.getByRole('row').filter({ hasText: 'PT PEMASOK CONTOH' });
-	await row.getByRole('link', { name: 'Lihat' }).click();
-	// Mengisi sebelum hidrasi selesai akan ditimpa nilai awal.
-	await page.waitForLoadState('networkidle');
+	await row.getByRole('button', { name: 'Edit' }).click();
+	const dialog = page.getByRole('dialog');
 	const phone = page.getByLabel('Telepon');
 	const value = `021-${Date.now()}`;
 	await phone.fill(value);
-	await page.getByRole('button', { name: 'Simpan' }).click();
-	await expect(page.getByText('Data pemasok disimpan.')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Simpan' }).click();
+	await confirm(page, 'Simpan');
+	await expect(notice(page, 'success')).toHaveText('Data pemasok disimpan.');
+	await expect(dialog).toBeHidden();
+	await expect(row).toContainText(value);
+
+	await row.getByRole('button', { name: 'Edit' }).click();
 	await expect(phone).toHaveValue(value);
 });

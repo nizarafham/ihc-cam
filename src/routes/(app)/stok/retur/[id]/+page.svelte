@@ -2,16 +2,12 @@
 	import { resolve } from '$app/paths';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { NO_BATCH, WAREHOUSE_NAME } from '#lib/features/inventory/constants.ts';
 	import ReceiveReturnForm from '#lib/features/stock-return/components/receive-return-form.svelte';
-	import {
-		STOCK_RETURN_STATUS,
-		STOCK_RETURN_STATUS_LABEL,
-		type StockReturnStatus
-	} from '#lib/features/stock-return/constants.ts';
+	import ReturnStatusBadge from '#lib/features/stock-return/components/return-status-badge.svelte';
+	import { STOCK_RETURN_STATUS } from '#lib/features/stock-return/constants.ts';
 	import { formatCalendarDate, formatDateTime, formatNumber } from '#lib/format.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
 	import { numberRows } from '#lib/table-rows.ts';
@@ -37,9 +33,7 @@
 		back={{ href: resolve('/(app)/stok/retur'), label: 'Retur Stok' }}
 	>
 		{#snippet badges()}
-			<Badge variant={isReceived ? 'outline' : 'secondary'}>
-				{STOCK_RETURN_STATUS_LABEL[stockReturn.status as StockReturnStatus]}
-			</Badge>
+			<ReturnStatusBadge status={stockReturn.status} />
 		{/snippet}
 	</PageHeader>
 

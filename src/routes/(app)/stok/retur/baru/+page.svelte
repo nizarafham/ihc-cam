@@ -44,7 +44,7 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				<Button type="submit" variant="outline">Pilih</Button>
+				<Button type="submit" variant="secondary">Pilih</Button>
 			</form>
 		{/if}
 

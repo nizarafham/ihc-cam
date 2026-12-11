@@ -1,27 +1,26 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { progressNoteSchema, type ProgressNoteInput } from '../schema.ts';
 
 	let { data }: { data: SuperValidated<ProgressNoteInput> } = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ validators: zod4Client(progressNoteSchema), applyAction: 'never' }
+		{
+			validators: zod4Client(progressNoteSchema),
+			applyAction: 'never',
+			confirm: { title: 'Tambah catatan?', label: 'Tambah catatan' }
+		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 </script>
 
 <form method="POST" action="?/catatan" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
 	<Form.Field {form} name="text">
 		<Form.Control>
 			{#snippet children({ props })}
@@ -31,7 +30,7 @@
 		</Form.Control>
 		<Form.FieldErrors />
 	</Form.Field>
-	<Form.Button variant="outline" disabled={$submitting}>
+	<Form.Button disabled={$submitting}>
 		{$submitting ? 'Menyimpan...' : 'Tambah catatan'}
 	</Form.Button>
 </form>

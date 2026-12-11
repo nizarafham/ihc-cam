@@ -3,15 +3,15 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import RulerIcon from '@lucide/svelte/icons/ruler';
 	import StoreIcon from '@lucide/svelte/icons/store';
+	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { ITEM_TYPE_LABEL, ITEM_TYPES, type ItemType } from '#lib/features/catalog/constants.ts';
@@ -30,11 +30,11 @@
 
 <div class="space-y-4">
 	<PageHeader title="Obat dan BHP">
-		<Button href={resolve('/(app)/obat/satuan')} variant="outline">
+		<Button href={resolve('/(app)/obat/satuan')} variant="secondary">
 			<RulerIcon />
 			Satuan
 		</Button>
-		<Button href={resolve('/(app)/stok/pemasok')} variant="outline">
+		<Button href={resolve('/(app)/stok/pemasok')} variant="secondary">
 			<StoreIcon />
 			Pemasok
 		</Button>
@@ -51,7 +51,7 @@
 	{#if data.total === 0}
 		<EmptyState title="Belum ada item" />
 	{:else}
-		<Table.Root>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} sort={data.paging.sort} />
@@ -79,9 +79,7 @@
 						<Table.Cell>{item.baseUnitName}</Table.Cell>
 						<Table.Cell>{item.requiresBatch ? 'Wajib' : '-'}</Table.Cell>
 						<Table.Cell>
-							<Badge variant={item.isActive ? 'outline' : 'destructive'}>
-								{item.isActive ? 'Aktif' : 'Nonaktif'}
-							</Badge>
+							<ActiveBadge isActive={item.isActive} />
 						</Table.Cell>
 						<Table.Cell>
 							<ViewButton href={resolve('/(app)/obat/[id]', { id: String(item.id) })} />
@@ -89,8 +87,6 @@
 					</Table.Row>
 				{/each}
 			</Table.Body>
-		</Table.Root>
-
-		<ListPagination total={data.total} paging={data.paging} />
+		</ListTable>
 	{/if}
 </div>

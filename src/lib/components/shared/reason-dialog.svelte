@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import type { Component } from 'svelte';
-	import { toast } from 'svelte-sonner';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import type { ActionSize, ActionVariant } from './button-style.ts';
+	import { toastResult, type ActionData } from './action-toast.ts';
+	import type { ActionSize, ButtonTone } from './button-style.ts';
+	import ToneButton from './tone-button.svelte';
 
-	// Tombol aksi yang meminta alasan atau catatan sebelum dikirim.
+	// Tombol aksi yang dikonfirmasi sambil meminta alasan atau catatan.
 	type Props = {
 		label: string;
 		title: string;
@@ -18,7 +18,7 @@
 		fields?: Record<string, string | number>;
 		reasonLabel?: string;
 		required?: boolean;
-		variant?: ActionVariant;
+		tone?: ButtonTone;
 		size?: ActionSize;
 		disabled?: boolean;
 	};
@@ -32,7 +32,7 @@
 		fields = {},
 		reasonLabel = 'Alasan',
 		required = true,
-		variant = 'outline',
+		tone = 'danger',
 		size = 'default',
 		disabled = false
 	}: Props = $props();
@@ -40,39 +40,34 @@
 	const id = $props.id();
 	let open = $state(false);
 	let submitting = $state(false);
-	let errorText = $state('');
 
-	const submit: SubmitFunction<{ notice?: string }, { notice?: string }> = () => {
+	const submit: SubmitFunction<ActionData, ActionData> = () => {
 		submitting = true;
-		errorText = '';
 		return async ({ result, update }) => {
 			submitting = false;
-			if (result.type === 'failure') {
-				errorText = result.data?.notice ?? 'Aksi gagal. Coba lagi.';
-				return;
-			}
+			toastResult(result);
+			if (result.type !== 'success') return;
 			open = false;
 			await update();
-			if (result.type === 'success' && result.data?.notice) toast.success(result.data.notice);
 		};
 	};
 </script>
 
-<Dialog.Root bind:open>
-	<Dialog.Trigger>
+<AlertDialog.Root bind:open>
+	<AlertDialog.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} {variant} {size} {disabled}>
+			<ToneButton {...props} {tone} {size} {disabled}>
 				{#if Icon}<Icon />{/if}
 				{label}
-			</Button>
+			</ToneButton>
 		{/snippet}
-	</Dialog.Trigger>
-	<Dialog.Content>
+	</AlertDialog.Trigger>
+	<AlertDialog.Content>
 		<form method="POST" {action} class="space-y-4" use:enhance={submit}>
-			<Dialog.Header>
-				<Dialog.Title>{title}</Dialog.Title>
-				<Dialog.Description>{description}</Dialog.Description>
-			</Dialog.Header>
+			<AlertDialog.Header>
+				<AlertDialog.Title>{title}</AlertDialog.Title>
+				<AlertDialog.Description>{description}</AlertDialog.Description>
+			</AlertDialog.Header>
 			{#each Object.entries(fields) as [name, value] (name)}
 				<input type="hidden" {name} {value} />
 			{/each}
@@ -80,14 +75,12 @@
 				<Label for="{id}-reason">{reasonLabel}</Label>
 				<Textarea id="{id}-reason" name="reason" {required} maxlength={500} />
 			</div>
-			{#if errorText}
-				<p class="text-sm text-destructive" role="alert">{errorText}</p>
-			{/if}
-			<Dialog.Footer>
-				<Button type="submit" disabled={submitting}>
+			<AlertDialog.Footer>
+				<AlertDialog.Cancel variant="secondary">Kembali</AlertDialog.Cancel>
+				<ToneButton type="submit" {tone} disabled={submitting}>
 					{submitting ? 'Menyimpan...' : label}
-				</Button>
-			</Dialog.Footer>
+				</ToneButton>
+			</AlertDialog.Footer>
 		</form>
-	</Dialog.Content>
-</Dialog.Root>
+	</AlertDialog.Content>
+</AlertDialog.Root>

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -31,16 +31,17 @@
 
 	// Baris diagnosis dikirim sebagai JSON. 'never': form lain di halaman ini tidak boleh
 	// menimpa isian yang belum disimpan.
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
 		{
 			dataType: 'json',
 			validators: zod4Client(soapSchema),
 			resetForm: false,
-			applyAction: 'never'
+			applyAction: 'never',
+			confirm: { title: 'Simpan SOAP?', label: 'Simpan' }
 		}
 	);
-	const { form: formData, errors, enhance, message, submitting, tainted, isTainted } = form;
+	const { form: formData, errors, enhance, submitting, tainted, isTainted } = form;
 
 	$effect(() => {
 		isDirty = isTainted($tainted);
@@ -78,12 +79,6 @@
 </script>
 
 <form method="POST" action="?/soap" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<div class="grid gap-4 sm:grid-cols-2">
 		{#each SECTIONS as section (section.name)}
 			<Form.Field {form} name={section.name}>
@@ -141,7 +136,7 @@
 				{/if}
 				<Button
 					type="button"
-					variant="ghost"
+					variant="destructive"
 					size="icon-sm"
 					aria-label="Hapus diagnosis {row.icd10Code}"
 					onclick={() => removeDiagnosis(index)}

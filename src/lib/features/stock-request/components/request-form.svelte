@@ -2,9 +2,9 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -31,11 +31,16 @@
 	let { data, locations, items }: Props = $props();
 
 	// Baris dinamis dikirim sebagai JSON, jadi form ini butuh JavaScript.
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ dataType: 'json', validators: zod4Client(stockRequestSchema) }
+		{
+			dataType: 'json',
+			validators: zod4Client(stockRequestSchema),
+			confirm: { title: 'Ajukan permintaan ini?', label: 'Ajukan' },
+			redirectText: 'Permintaan diajukan.'
+		}
 	);
-	const { form: formData, errors, enhance, message, submitting } = form;
+	const { form: formData, errors, enhance, submitting } = form;
 
 	const itemById = $derived(new Map(items.map((item) => [item.id, item])));
 	const locationLabel = $derived(
@@ -66,12 +71,6 @@
 </script>
 
 <form method="POST" class="space-y-6" use:enhance>
-	{#if $message}
-		<Alert.Root variant="destructive">
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<div class="grid gap-4 sm:grid-cols-2">
 		<div class="space-y-2">
 			<Label for="location">Klinik</Label>
@@ -160,7 +159,7 @@
 				<div class="flex items-end md:col-span-2 md:h-full">
 					<Button
 						type="button"
-						variant="ghost"
+						variant="destructive"
 						size="sm"
 						onclick={() =>
 							($formData.lines = $formData.lines.filter((_, position) => position !== index))}
@@ -175,7 +174,7 @@
 
 		<Button
 			type="button"
-			variant="outline"
+			variant="secondary"
 			onclick={() => ($formData.lines = [...$formData.lines, { itemId: 0, itemUnitId: 0, qty: 1 }])}
 		>
 			<PlusIcon />

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import { formatDateTime } from '#lib/format.ts';
 	import {
 		DIAGNOSIS_KIND_LABEL,
@@ -45,9 +45,9 @@
 		<ul class="space-y-1">
 			{#each diagnoses as diagnosis (diagnosis.id)}
 				<li class="flex flex-wrap items-center gap-2">
-					<Badge variant="outline">
+					<StatusBadge tone="info">
 						{DIAGNOSIS_KIND_LABEL[diagnosis.kind as DiagnosisKind]}
-					</Badge>
+					</StatusBadge>
 					<span class="font-mono">{diagnosis.icd10Code}</span>
 					<span>{diagnosis.name}</span>
 				</li>

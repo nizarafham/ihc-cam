@@ -25,7 +25,7 @@
 		{#snippet child({ props })}
 			<Button
 				{...props}
-				variant={activeCount > 0 ? 'secondary' : 'outline'}
+				variant={activeCount > 0 ? 'default' : 'secondary'}
 				size={activeCount > 0 ? 'default' : 'icon'}
 				aria-label={activeCount > 0 ? `Filter, ${activeCount} aktif` : 'Filter'}
 				title="Filter"
@@ -42,7 +42,9 @@
 			<div class="flex gap-2">
 				<Button type="submit" size="sm">Terapkan</Button>
 				{#if activeCount > 0}
-					<Button href={clearHref} variant="ghost" size="sm" onclick={close}>Hapus filter</Button>
+					<Button href={clearHref} variant="destructive" size="sm" onclick={close}>
+						Hapus filter
+					</Button>
 				{/if}
 			</div>
 		</form>

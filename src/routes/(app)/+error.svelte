@@ -10,6 +10,6 @@
 		<Empty.Description>{page.error?.message}</Empty.Description>
 	</Empty.Header>
 	<Empty.Content>
-		<Button href="/" variant="outline">Kembali ke beranda</Button>
+		<Button href="/" variant="secondary">Kembali ke beranda</Button>
 	</Empty.Content>
 </Empty.Root>

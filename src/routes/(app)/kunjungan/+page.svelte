@@ -4,11 +4,11 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import EncounterStatusBadge from '#lib/features/encounter/components/encounter-status-badge.svelte';
@@ -49,7 +49,7 @@
 	{#if data.total === 0}
 		<EmptyState title="Tidak ada pasien" />
 	{:else}
-		<Table.Root>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
@@ -81,7 +81,7 @@
 									: ''}
 							</p>
 							{#if encounter.isWorkAccident}
-								<Badge variant="destructive">Kecelakaan kerja</Badge>
+								<StatusBadge tone="danger">Kecelakaan kerja</StatusBadge>
 							{/if}
 						</Table.Cell>
 						<Table.Cell>{encounter.clinicName}</Table.Cell>
@@ -101,8 +101,6 @@
 					</Table.Row>
 				{/each}
 			</Table.Body>
-		</Table.Root>
-
-		<ListPagination total={data.total} paging={data.paging} />
+		</ListTable>
 	{/if}
 </div>

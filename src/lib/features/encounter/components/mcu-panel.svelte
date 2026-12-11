@@ -4,9 +4,10 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
 	import type { McuSummary } from '#lib/integrations/medicalcitra/types.ts';
-	import { currentFitness, WORK_STATUS_LABEL, type WorkStatus } from '../fitness.ts';
+	import { currentFitness } from '../fitness.ts';
 	import type { FitnessInput } from '../schema.ts';
 	import FitnessForm from './fitness-form.svelte';
+	import WorkStatusBadge from './work-status-badge.svelte';
 
 	type Props = {
 		summaries: Promise<McuSummary[]>;
@@ -35,7 +36,6 @@
 	});
 
 	const current = $derived(loaded ? currentFitness(loaded, changes) : null);
-	const label = (status: string) => WORK_STATUS_LABEL[status as WorkStatus];
 </script>
 
 <div class="space-y-4 text-sm">
@@ -48,7 +48,7 @@
 		{#if current}
 			<div>
 				<p class="text-muted-foreground">Status kelayakan kerja sekarang</p>
-				<p class="font-medium">{WORK_STATUS_LABEL[current.status]}</p>
+				<WorkStatusBadge status={current.status} />
 			</div>
 		{/if}
 		{#if form && current}
@@ -57,7 +57,7 @@
 				label="Ubah status kelayakan kerja"
 				title="Ubah status kelayakan kerja"
 				description="Status lama, status baru, dan alasannya tercatat atas nama Anda."
-				variant="outline"
+				tone="info"
 				size="sm"
 			>
 				{#snippet children(close)}
@@ -74,9 +74,9 @@
 			<div class="space-y-1 border-t pt-3">
 				<p class="font-medium">MCU {formatCalendarDate(summary.mcuDate)}</p>
 				<p class="text-xs text-muted-foreground">{summary.companyAtMcu.name}</p>
-				<p>{WORK_STATUS_LABEL[summary.workStatus]}</p>
+				<WorkStatusBadge status={summary.workStatus} />
 				{#if summary.workStatusAfterFollowUp}
-					<p>Setelah tindak lanjut: {WORK_STATUS_LABEL[summary.workStatusAfterFollowUp]}</p>
+					<p>Setelah tindak lanjut: <WorkStatusBadge status={summary.workStatusAfterFollowUp} /></p>
 				{/if}
 				<p><span class="text-muted-foreground">Kesimpulan:</span> {summary.conclusion}</p>
 				<p><span class="text-muted-foreground">Saran:</span> {summary.recommendation}</p>
@@ -92,7 +92,11 @@
 			<ul class="space-y-2">
 				{#each changes as change (change.id)}
 					<li>
-						<p>{label(change.statusBefore)} → {label(change.statusAfter)}</p>
+						<p>
+							<WorkStatusBadge status={change.statusBefore} /> → <WorkStatusBadge
+								status={change.statusAfter}
+							/>
+						</p>
 						<p>{change.reason}</p>
 						<p class="text-xs text-muted-foreground">
 							{change.deciderName}, {formatDateTime(change.decidedAt)} (kunjungan #{change.encounterId})

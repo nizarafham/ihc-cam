@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -15,11 +15,16 @@
 	let { data, isDirty = $bindable(false) }: Props = $props();
 
 	// 'never': form lain di halaman ini tidak boleh menimpa isian yang belum disimpan.
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ validators: zod4Client(assessmentSchema), resetForm: false, applyAction: 'never' }
+		{
+			validators: zod4Client(assessmentSchema),
+			resetForm: false,
+			applyAction: 'never',
+			confirm: { title: 'Simpan asesmen?', label: 'Simpan' }
+		}
 	);
-	const { form: formData, enhance, message, submitting, tainted, isTainted } = form;
+	const { form: formData, enhance, submitting, tainted, isTainted } = form;
 
 	$effect(() => {
 		isDirty = isTainted($tainted);
@@ -44,12 +49,6 @@
 </script>
 
 <form method="POST" action="?/asesmen" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<div class="grid gap-4 sm:grid-cols-3">
 		<Form.Field {form} name="chiefComplaint" class="sm:col-span-2">
 			<Form.Control>

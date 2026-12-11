@@ -16,7 +16,7 @@
 	{#if filtered}
 		<!-- Filter di kepala kolom ikut hilang saat tabel kosong, jadi harus bisa dihapus dari sini. -->
 		<Empty.Content>
-			<Button href="?" variant="outline" size="sm">Hapus filter</Button>
+			<Button href="?" variant="secondary" size="sm">Hapus filter</Button>
 		</Empty.Content>
 	{/if}
 </Empty.Root>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import BanIcon from '@lucide/svelte/icons/ban';
 	import ReasonDialog from '#lib/components/shared/reason-dialog.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
 
 	type Dispensing = {
@@ -37,7 +37,7 @@
 				</p>
 				{#if row.cancelledAt}
 					<p class="text-xs text-muted-foreground">
-						<Badge variant="outline">Dibatalkan</Badge>
+						<StatusBadge tone="danger">Dibatalkan</StatusBadge>
 						{row.cancellerName}, {formatDateTime(row.cancelledAt)}: {row.cancelReason}
 					</p>
 				{/if}

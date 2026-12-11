@@ -56,7 +56,7 @@
 					<Label for="item">Item</Label>
 					<ItemPicker id="item" items={data.items} name="item" bind:value={itemId} />
 				</div>
-				<Button type="submit" variant="outline">Pilih</Button>
+				<Button type="submit" variant="secondary">Pilih</Button>
 			</form>
 		</Card.Content>
 	</Card.Root>

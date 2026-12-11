@@ -2,9 +2,9 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -32,11 +32,21 @@
 	let { data, suppliers, items }: Props = $props();
 
 	// Baris dinamis dikirim sebagai JSON, jadi form ini butuh JavaScript.
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ dataType: 'json', validators: zod4Client(receiptSchema) }
+		{
+			dataType: 'json',
+			validators: zod4Client(receiptSchema),
+			confirm: {
+				title: 'Simpan penerimaan?',
+				description:
+					'Penerimaan tidak bisa diubah setelah disimpan. Kesalahan dikoreksi lewat penyesuaian stok.',
+				label: 'Simpan penerimaan'
+			},
+			redirectText: 'Penerimaan disimpan.'
+		}
 	);
-	const { form: formData, errors, enhance, message, submitting } = form;
+	const { form: formData, errors, enhance, submitting } = form;
 
 	const itemById = $derived(new Map(items.map((item) => [item.id, item])));
 	const supplierLabel = $derived(
@@ -90,12 +100,6 @@
 </script>
 
 <form method="POST" class="space-y-6" use:enhance>
-	{#if $message}
-		<Alert.Root variant="destructive">
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<div class="grid gap-4 sm:grid-cols-3">
 		<div class="space-y-2">
 			<Label for="supplier">Pemasok</Label>
@@ -241,7 +245,7 @@
 					<p class="text-sm text-muted-foreground">Subtotal {formatRupiah(lineTotal(line))}</p>
 					<Button
 						type="button"
-						variant="ghost"
+						variant="destructive"
 						size="sm"
 						onclick={() => removeLine(index)}
 						disabled={$formData.lines.length === 1}
@@ -253,7 +257,7 @@
 			</div>
 		{/each}
 
-		<Button type="button" variant="outline" onclick={addLine}>
+		<Button type="button" variant="secondary" onclick={addLine}>
 			<PlusIcon />
 			Tambah baris
 		</Button>
@@ -265,7 +269,4 @@
 			{$submitting ? 'Menyimpan...' : 'Simpan penerimaan'}
 		</Button>
 	</div>
-	<p class="text-sm text-muted-foreground">
-		Penerimaan tidak bisa diubah setelah disimpan. Kesalahan dikoreksi lewat penyesuaian stok.
-	</p>
 </form>

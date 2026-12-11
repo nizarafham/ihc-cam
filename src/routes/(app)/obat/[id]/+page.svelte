@@ -1,47 +1,40 @@
 <script lang="ts">
-	import { enhance as kitEnhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import PowerOffIcon from '@lucide/svelte/icons/power-off';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import { untrack } from 'svelte';
-	import { superForm } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import ActionButton from '#lib/components/shared/action-button.svelte';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
+	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
+	import FormDialog from '#lib/components/shared/form-dialog.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import ToggleLabel from '#lib/components/shared/toggle-label.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import ToggleActive from '#lib/components/shared/toggle-active.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import ItemFields from '#lib/features/catalog/components/item-fields.svelte';
-	import { itemSchema, itemUnitSchema } from '#lib/features/catalog/schema.ts';
+	import ItemUnitForm from '#lib/features/catalog/components/item-unit-form.svelte';
+	import { itemSchema } from '#lib/features/catalog/schema.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
 	import { numberRows } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
-	let { data, form: actionData }: PageProps = $props();
+	let { data }: PageProps = $props();
 
 	// superforms memperbarui form sendiri lewat enhance; hanya nilai awal yang dipakai.
-	const itemForm = superForm(
+	const form = actionForm(
 		untrack(() => data.itemForm),
-		{ validators: zod4Client(itemSchema), resetForm: false }
+		{
+			validators: zod4Client(itemSchema),
+			resetForm: false,
+			confirm: { title: 'Simpan perubahan item?', label: 'Simpan' }
+		}
 	);
-	const unitForm = superForm(
-		untrack(() => data.unitForm),
-		{ validators: zod4Client(itemUnitSchema), resetForm: true }
-	);
-	const { enhance: itemEnhance, message: itemMessage, submitting: itemSubmitting } = itemForm;
-	const {
-		form: unitData,
-		enhance: unitEnhance,
-		message: unitMessage,
-		submitting: unitSubmitting
-	} = unitForm;
+	const { enhance, submitting } = form;
 
 	let unitSort = $state.raw(DEFAULT_SORT);
 	let minimumSort = $state.raw(DEFAULT_SORT);
@@ -52,9 +45,6 @@
 		new Set(data.itemUnits.filter((row) => row.isActive).map((row) => row.unitId))
 	);
 	const addableUnits = $derived(data.units.filter((unit) => !activeUnitIds.has(unit.id)));
-	const unitLabel = $derived(
-		data.units.find((unit) => unit.id === $unitData.unitId)?.name ?? 'Pilih satuan'
-	);
 </script>
 
 <svelte:head>
@@ -67,42 +57,24 @@
 		subtitle={data.item.code}
 		back={{ href: resolve('/(app)/obat'), label: 'Obat dan BHP' }}
 	>
-		<Badge variant={data.item.isActive ? 'outline' : 'destructive'}>
-			{data.item.isActive ? 'Aktif' : 'Nonaktif'}
-		</Badge>
-		<form method="POST" action="?/ubahStatus" use:kitEnhance>
-			<input type="hidden" name="isActive" value={String(!data.item.isActive)} />
-			<Button type="submit" variant="outline" size="sm">
-				<ToggleLabel isActive={data.item.isActive} />
-			</Button>
-		</form>
+		{#snippet badges()}
+			<ActiveBadge isActive={data.item.isActive} />
+		{/snippet}
+		<ToggleActive name={data.item.name} isActive={data.item.isActive} />
 	</PageHeader>
-
-	{#if actionData?.notice}
-		<Alert.Root>
-			<Alert.Description>{actionData.notice}</Alert.Description>
-		</Alert.Root>
-	{/if}
 
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Data item</Card.Title>
 		</Card.Header>
 		<Card.Content>
-			<form method="POST" action="?/simpan" class="space-y-4" use:itemEnhance>
-				{#if $itemMessage}
-					<Alert.Root>
-						<Alert.Description>{$itemMessage}</Alert.Description>
-					</Alert.Root>
-				{/if}
+			<form method="POST" action="?/simpan" class="space-y-4" use:enhance>
 				<ItemFields
-					form={itemForm}
+					{form}
 					units={data.units}
 					locked={data.hasTransactions ? { baseUnitName: data.item.baseUnitName } : undefined}
 				/>
-				<Form.Button disabled={$itemSubmitting}>
-					{$itemSubmitting ? 'Menyimpan...' : 'Simpan'}
-				</Form.Button>
+				<Form.Button disabled={$submitting}>{$submitting ? 'Menyimpan...' : 'Simpan'}</Form.Button>
 			</form>
 		</Card.Content>
 	</Card.Root>
@@ -110,8 +82,20 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Satuan dan konversi</Card.Title>
+			<Card.Action>
+				<FormDialog label="Tambah satuan" icon={PlusIcon} title="Tambah satuan konversi" size="sm">
+					{#snippet children(close)}
+						<ItemUnitForm
+							data={data.unitForm}
+							units={addableUnits}
+							baseUnitName={data.item.baseUnitName}
+							onDone={close}
+						/>
+					{/snippet}
+				</FormDialog>
+			</Card.Action>
 		</Card.Header>
-		<Card.Content class="space-y-6">
+		<Card.Content>
 			<Table.Root>
 				<Table.Header>
 					<Table.Row>
@@ -136,73 +120,30 @@
 								{row.factor === 1 ? 'Satuan dasar' : `${row.factor} ${data.item.baseUnitName}`}
 							</Table.Cell>
 							<Table.Cell>
-								<Badge variant={row.isActive ? 'outline' : 'secondary'}>
-									{row.isActive ? 'Aktif' : 'Nonaktif'}
-								</Badge>
+								<ActiveBadge isActive={row.isActive} />
 							</Table.Cell>
 							<Table.Cell>
 								{#if row.isActive && row.factor !== 1}
-									<form method="POST" action="?/nonaktifkanSatuan" use:kitEnhance>
-										<input type="hidden" name="itemUnitId" value={row.id} />
-										<Button type="submit" variant="outline" size="sm">
-											<PowerOffIcon />
-											Nonaktifkan
-										</Button>
-									</form>
+									<ActionButton
+										action="?/nonaktifkanSatuan"
+										confirm={{
+											title: `Nonaktifkan satuan ${row.unitName}?`,
+											label: 'Nonaktifkan',
+											tone: 'danger'
+										}}
+										fields={{ itemUnitId: row.id }}
+										tone="danger"
+										size="sm"
+									>
+										<PowerOffIcon />
+										Nonaktifkan
+									</ActionButton>
 								{/if}
 							</Table.Cell>
 						</Table.Row>
 					{/each}
 				</Table.Body>
 			</Table.Root>
-
-			<form method="POST" action="?/tambahSatuan" class="space-y-4" use:unitEnhance>
-				<h2 class="font-medium">Tambah satuan konversi</h2>
-				{#if $unitMessage}
-					<Alert.Root>
-						<Alert.Description>{$unitMessage}</Alert.Description>
-					</Alert.Root>
-				{/if}
-				<div class="grid gap-4 sm:grid-cols-2">
-					<Form.Field form={unitForm} name="unitId">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Satuan</Form.Label>
-								<Select.Root
-									type="single"
-									name={props.name}
-									value={$unitData.unitId ? String($unitData.unitId) : ''}
-									onValueChange={(value) => ($unitData.unitId = Number(value))}
-								>
-									<Select.Trigger {...props} class="w-full">{unitLabel}</Select.Trigger>
-									<Select.Content>
-										{#each addableUnits as unit (unit.id)}
-											<Select.Item value={String(unit.id)} label={unit.name} />
-										{:else}
-											<p class="p-2 text-sm text-muted-foreground">Semua satuan sudah dipakai.</p>
-										{/each}
-									</Select.Content>
-								</Select.Root>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
-					<Form.Field form={unitForm} name="factor">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Isi ({data.item.baseUnitName})</Form.Label>
-								<Input {...props} type="number" min="2" bind:value={$unitData.factor} />
-							{/snippet}
-						</Form.Control>
-						<Form.Description>Contoh: 1 box = 100 {data.item.baseUnitName}.</Form.Description>
-						<Form.FieldErrors />
-					</Form.Field>
-				</div>
-				<Form.Button disabled={$unitSubmitting}>
-					<PlusIcon />
-					{$unitSubmitting ? 'Menyimpan...' : 'Tambah satuan'}
-				</Form.Button>
-			</form>
 		</Card.Content>
 	</Card.Root>
 
@@ -246,20 +187,16 @@
 								</div>
 							</Table.Cell>
 							<Table.Cell>
-								<form
-									id={formId}
-									method="POST"
+								<ActionButton
+									{formId}
 									action="?/stokMinimum"
-									use:kitEnhance={() =>
-										({ update }) =>
-											update({ reset: false })}
+									confirm={{ title: `Simpan stok minimum ${location.name}?`, label: 'Simpan' }}
+									fields={{ locationId: location.id }}
+									size="sm"
 								>
-									<input type="hidden" name="locationId" value={location.id} />
-									<Button type="submit" variant="outline" size="sm">
-										<SaveIcon />
-										Simpan
-									</Button>
-								</form>
+									<SaveIcon />
+									Simpan
+								</ActionButton>
 							</Table.Cell>
 						</Table.Row>
 					{/each}

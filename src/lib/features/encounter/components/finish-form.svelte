@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import { toast } from 'svelte-sonner';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -15,30 +14,25 @@
 
 	let { data, onDone }: Props = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
 		{
 			validators: zod4Client(finishSchema),
 			resetForm: false,
-			onUpdated: ({ form: result }) => {
-				if (!result.valid || !result.posted) return;
-				toast.success(result.message);
-				onDone();
-			}
+			confirm: {
+				title: 'Selesaikan kunjungan ini?',
+				description: 'Data kunjungan tidak bisa diubah lagi.',
+				label: 'Selesai dan kunci'
+			},
+			onDone: () => onDone()
 		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	const OUTCOMES = [OUTCOME.DISCHARGED, OUTCOME.REFERRED, OUTCOME.CONTROL];
 </script>
 
 <form method="POST" action="?/selesai" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<Form.Field {form} name="outcome">
 		<Form.Control>
 			{#snippet children({ props })}

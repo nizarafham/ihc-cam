@@ -4,10 +4,10 @@
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import FormDialog from '#lib/components/shared/form-dialog.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { todayInJakarta } from '#lib/dates.ts';
 	import DispenseForm from '#lib/features/dispensing/components/dispense-form.svelte';
@@ -77,7 +77,9 @@
 				{#snippet badges()}
 					<EncounterStatusBadge status={encounter.status} />
 					{#if data.assessment}<TriageBadge triage={data.assessment.triage as Triage} />{/if}
-					{#if encounter.isWorkAccident}<Badge variant="destructive">Kecelakaan kerja</Badge>{/if}
+					{#if encounter.isWorkAccident}<StatusBadge tone="danger">
+							Kecelakaan kerja
+						</StatusBadge>{/if}
 				{/snippet}
 				{#if data.controlOf}
 					<ViewButton
@@ -87,7 +89,7 @@
 				{/if}
 				<Button
 					href={resolve('/(app)/kunjungan/pasien/[id]', { id: String(encounter.patientId) })}
-					variant="outline"
+					variant="secondary"
 					size="sm"
 				>
 					<HistoryIcon />
@@ -193,7 +195,7 @@
 										icon={FileTextIcon}
 										title="Buat surat keterangan sakit"
 										description="Surat tidak memuat diagnosis, karena dibaca perusahaan."
-										variant="outline"
+										tone="info"
 									>
 										{#snippet children(close)}
 											<SickLeaveForm data={form} onDone={close} />
@@ -207,7 +209,7 @@
 										icon={FileTextIcon}
 										title="Buat surat rujukan"
 										description="Surat memuat diagnosis yang sudah disimpan di SOAP."
-										variant="outline"
+										tone="info"
 									>
 										{#snippet children(close)}
 											<ReferralForm data={form} onDone={close} />

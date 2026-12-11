@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -25,11 +25,19 @@
 	let { data, items }: Props = $props();
 
 	// 'never': form lain di halaman ini tidak boleh menimpa isian yang belum disimpan.
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ validators: zod4Client(dispenseSchema), applyAction: 'never' }
+		{
+			validators: zod4Client(dispenseSchema),
+			applyAction: 'never',
+			confirm: {
+				title: 'Berikan obat ini?',
+				description: 'Stok klinik langsung berkurang.',
+				label: 'Berikan obat'
+			}
+		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	const item = $derived(items.find((option) => option.id === $formData.itemId));
 	const unit = $derived(item?.units.find((option) => option.id === $formData.itemUnitId));
@@ -47,11 +55,6 @@
 </script>
 
 <form method="POST" action="?/beriObat" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
 	<input type="hidden" name="itemId" value={$formData.itemId} />
 
 	<div class="grid gap-4 sm:grid-cols-4">
@@ -124,7 +127,7 @@
 		<Form.FieldErrors />
 	</Form.Field>
 
-	<Form.Button variant="outline" disabled={$submitting}>
+	<Form.Button disabled={$submitting}>
 		{$submitting ? 'Menyimpan...' : 'Beri obat'}
 	</Form.Button>
 </form>

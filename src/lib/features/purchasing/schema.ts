@@ -10,7 +10,11 @@ export const supplierSchema = z.object({
 	address: optionalText(500)
 });
 
-export const supplierStatusSchema = z.object({
+export const supplierIdSchema = z.object({
+	supplierId: z.coerce.number().int().positive()
+});
+
+export const supplierStatusSchema = supplierIdSchema.extend({
 	isActive: z.enum(['true', 'false']).transform((value) => value === 'true')
 });
 

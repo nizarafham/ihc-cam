@@ -5,12 +5,12 @@
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import ReasonDialog from '#lib/components/shared/reason-dialog.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 	import { formatCalendarDate } from '#lib/format.ts';
@@ -35,7 +35,7 @@
 	{#if data.total === 0}
 		<EmptyState title="Tidak ada jadwal kontrol" />
 	{:else}
-		<Table.Root>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
@@ -53,7 +53,7 @@
 						<Table.Cell>
 							<p>{formatCalendarDate(followUp.dueOn)}</p>
 							{#if followUp.dueOn < data.today}
-								<Badge variant="destructive">Lewat tanggal</Badge>
+								<StatusBadge tone="danger">Lewat tanggal</StatusBadge>
 							{/if}
 						</Table.Cell>
 						<Table.Cell>
@@ -75,6 +75,8 @@
 								{#if canManage}
 									<ActionButton
 										action={startAction}
+										confirm={{ title: `Mulai kontrol ${followUp.patientName}?`, label: 'Mulai' }}
+										redirectText="Kunjungan dimulai."
 										fields={{ patientId: followUp.patientId, followUpId: followUp.id }}
 										size="sm"
 									>
@@ -96,8 +98,6 @@
 					</Table.Row>
 				{/each}
 			</Table.Body>
-		</Table.Root>
-
-		<ListPagination total={data.total} paging={data.paging} />
+		</ListTable>
 	{/if}
 </div>

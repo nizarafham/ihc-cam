@@ -1,15 +1,21 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import type { Snippet } from 'svelte';
-	import { toast } from 'svelte-sonner';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import type { ActionSize, ActionVariant } from './button-style.ts';
+	import { toastResult, type ActionData } from './action-toast.ts';
+	import type { ActionSize, ButtonTone } from './button-style.ts';
+	import { askConfirm, type ConfirmRequest } from './confirm.svelte.ts';
+	import ToneButton from './tone-button.svelte';
 
-	// Tombol yang langsung mengirim aksi. Kegagalan tampil sebagai toast.
+	// Tombol yang mengirim aksi setelah dikonfirmasi. Hasilnya tampil sebagai pemberitahuan.
 	type Props = {
 		action: string;
+		confirm: ConfirmRequest;
+		// Pemberitahuan jika aksi yang berhasil pindah ke halaman lain.
+		redirectText?: string;
 		fields?: Record<string, string | number>;
-		variant?: ActionVariant;
+		// Diisi jika ada isian di luar form ini yang ikut dikirim lewat atribut `form`.
+		formId?: string;
+		tone?: ButtonTone;
 		size?: ActionSize;
 		disabled?: boolean;
 		children: Snippet;
@@ -17,8 +23,11 @@
 
 	let {
 		action,
+		confirm,
+		redirectText,
 		fields = {},
-		variant = 'default',
+		formId,
+		tone = 'primary',
 		size = 'default',
 		disabled = false,
 		children
@@ -26,24 +35,25 @@
 
 	let submitting = $state(false);
 
-	const submit: SubmitFunction<undefined, { notice?: string }> = () => {
+	const submit: SubmitFunction<ActionData, ActionData> = async ({ cancel }) => {
+		if (!(await askConfirm(confirm))) {
+			cancel();
+			return;
+		}
 		submitting = true;
 		return async ({ result, update }) => {
 			submitting = false;
-			if (result.type === 'failure') {
-				toast.error(result.data?.notice ?? 'Aksi gagal. Coba lagi.');
-				return;
-			}
-			await update();
+			toastResult(result, redirectText);
+			if (result.type === 'success' || result.type === 'redirect') await update({ reset: false });
 		};
 	};
 </script>
 
-<form method="POST" {action} use:enhance={submit}>
+<form id={formId} method="POST" {action} use:enhance={submit}>
 	{#each Object.entries(fields) as [name, value] (name)}
 		<input type="hidden" {name} {value} />
 	{/each}
-	<Button type="submit" {variant} {size} disabled={disabled || submitting}>
+	<ToneButton type="submit" {tone} {size} disabled={disabled || submitting}>
 		{@render children()}
-	</Button>
+	</ToneButton>
 </form>

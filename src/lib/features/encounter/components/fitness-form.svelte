@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import { toast } from 'svelte-sonner';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -18,29 +17,21 @@
 
 	let { data, current, onDone }: Props = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
 		{
 			validators: zod4Client(fitnessSchema),
 			resetForm: false,
-			onUpdated: ({ form: result }) => {
-				if (!result.valid || !result.posted) return;
-				toast.success(result.message);
-				onDone();
-			}
+			confirm: { title: 'Ubah status kelayakan kerja?', label: 'Ubah status' },
+			onDone: () => onDone()
 		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	const choices = $derived(Object.values(WORK_STATUS).filter((status) => status !== current));
 </script>
 
 <form method="POST" action="?/kelayakan" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
 	<p class="text-sm">
 		Status sekarang: <span class="font-medium">{WORK_STATUS_LABEL[current]}</span>
 	</p>

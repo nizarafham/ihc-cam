@@ -2,7 +2,6 @@
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import VisitTable from '#lib/features/encounter/components/visit-table.svelte';
 	import type { PageProps } from './$types';
@@ -25,6 +24,5 @@
 		<EmptyState title="Belum ada kunjungan" />
 	{:else}
 		<VisitTable visits={data.visits} total={data.total} paging={data.paging} />
-		<ListPagination total={data.total} paging={data.paging} />
 	{/if}
 </div>

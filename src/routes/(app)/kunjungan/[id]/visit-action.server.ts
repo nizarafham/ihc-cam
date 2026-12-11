@@ -50,7 +50,7 @@ export function formAction<Schema extends ZodValidationSchema>(
 export function buttonAction<Schema extends z.ZodType>(
 	schema: Schema,
 	save: Save<z.infer<Schema>>,
-	doneText?: string
+	doneText: string
 ) {
 	return async (event: Event) => {
 		const { actor, encounterId, context } = subjectOf(event);

@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import { toast } from 'svelte-sonner';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -13,19 +12,16 @@
 
 	let { data, onDone }: Props = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
 		{
 			validators: zod4Client(referralSchema),
 			resetForm: false,
-			onUpdated: ({ form: result }) => {
-				if (!result.valid || !result.posted) return;
-				toast.success(result.message);
-				onDone();
-			}
+			confirm: { title: 'Buat surat rujukan?', label: 'Buat surat' },
+			onDone: () => onDone()
 		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	const SECTIONS = [
 		{ name: 'reason', label: 'Alasan rujukan' },
@@ -36,11 +32,6 @@
 </script>
 
 <form method="POST" action="?/suratRujukan" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
 	<Form.Field {form} name="referredTo">
 		<Form.Control>
 			{#snippet children({ props })}

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { login, open } from './session.ts';
+import { confirm, login, open } from './session.ts';
 
 const NURSE_SATU = 'perawat.satu@ihc.test';
 const DOCTOR_SATU = 'dokter.satu@ihc.test';
@@ -41,6 +41,7 @@ async function registerVisit(page: Page, patient: Patient) {
 	await page.getByLabel('Tanggal lahir').fill(patient.birthDate);
 	await choose(page, 'Jenis kelamin', patient.sex);
 	await page.getByRole('button', { name: 'Simpan dan mulai' }).click();
+	await confirm(page, 'Simpan dan mulai');
 	await expect(heading(page, patient.name)).toBeVisible();
 	await page.waitForLoadState('networkidle');
 	return new URL(page.url()).pathname;
@@ -52,6 +53,7 @@ async function startVisit(page: Page, patient: Patient) {
 	const start = page.getByRole('button', { name: 'Mulai kunjungan' });
 	if ((await start.count()) === 0) return registerVisit(page, patient);
 	await start.click();
+	await confirm(page, 'Mulai');
 	await expect(heading(page, patient.name)).toBeVisible();
 	await page.waitForLoadState('networkidle');
 	return new URL(page.url()).pathname;
@@ -63,12 +65,13 @@ async function fillAssessment(page: Page, complaint: string) {
 	await page.getByLabel('Sistolik (mmHg)').fill('120');
 	await page.getByLabel('Diastolik (mmHg)').fill('80');
 	await page.getByRole('button', { name: 'Simpan asesmen' }).click();
+	await confirm(page, 'Simpan');
 	await expect(page.getByText('Asesmen disimpan.')).toBeVisible();
 }
 
 async function cancelVisit(page: Page) {
 	await page.getByRole('button', { name: 'Batalkan kunjungan' }).click();
-	const dialog = page.getByRole('dialog');
+	const dialog = page.getByRole('alertdialog');
 	await dialog.getByLabel('Alasan').fill('Selesai uji coba');
 	await submitDialog(dialog, 'Batalkan kunjungan');
 	await expect(page.getByText(/^Dibatalkan,/)).toBeVisible();
@@ -94,6 +97,7 @@ async function addClinicStock(page: Page) {
 	await page.getByLabel('Jumlah', { exact: true }).fill('20');
 	await page.getByLabel('Alasan').fill('Stok uji coba E2E');
 	await page.getByRole('button', { name: 'Catat' }).click();
+	await confirm(page, 'Catat');
 	await expect(page.getByText('Pergerakan stok dicatat.')).toBeVisible();
 }
 
@@ -120,13 +124,16 @@ test('kunjungan tanpa dokter: biodata, asesmen, obat, selesai, stok berkurang (D
 	await nurse.getByRole('option', { name: new RegExp(SUPPLY.code) }).click();
 	await nurse.getByLabel('Jumlah', { exact: true }).fill('3');
 	await nurse.getByRole('button', { name: 'Beri obat' }).click();
+	await confirm(nurse, 'Berikan obat');
 	await expect(nurse.getByText(`${SUPPLY.name}, 3 pasang`)).toBeVisible();
 
 	await finish.click();
 	const dialog = nurse.getByRole('dialog');
 	await choose(nurse, 'Hasil kunjungan', 'Pulang');
 	await dialog.getByLabel('Catatan penutup').fill('Luka dibersihkan dan dibalut');
-	await submitDialog(dialog, 'Selesai dan kunci');
+	await dialog.getByRole('button', { name: 'Selesai dan kunci' }).click();
+	await confirm(nurse, 'Selesai dan kunci');
+	await expect(dialog).toBeHidden();
 	await expect(nurse.getByText(/^Pulang,/)).toBeVisible();
 	await expect(nurse.getByRole('button', { name: 'Simpan asesmen' })).toHaveCount(0);
 
@@ -147,10 +154,12 @@ test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanp
 	const path = await registerVisit(nurse, uniquePatient('PASIEN DENGAN DOKTER'));
 	await fillAssessment(nurse, 'Demam dan batuk');
 	await nurse.getByRole('button', { name: 'Kirim ke dokter' }).click();
+	await confirm(nurse, 'Kirim');
 	await expect(nurse.getByText('Menunggu dokter').first()).toBeVisible();
 
 	await open(doctor, path);
 	await doctor.getByRole('button', { name: 'Mulai periksa' }).click();
+	await confirm(doctor, 'Mulai periksa');
 	await doctor.getByLabel('Subjective').fill('Demam 2 hari, batuk kering');
 	await doctor.getByLabel('Objective').fill('Faring hiperemis');
 	await doctor.getByLabel('Assessment').fill('ISPA');
@@ -159,23 +168,28 @@ test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanp
 	await doctor.getByPlaceholder('Cari kode atau nama penyakit').fill('J06.9');
 	await doctor.getByRole('option', { name: /J06\.9/ }).click();
 	await doctor.getByRole('button', { name: 'Simpan SOAP' }).click();
+	await confirm(doctor, 'Simpan');
 	await expect(doctor.getByText('SOAP disimpan.')).toBeVisible();
 
 	await doctor.getByRole('button', { name: 'Observasi' }).click();
-	const observation = doctor.getByRole('dialog');
+	const observation = doctor.getByRole('alertdialog');
 	await observation.getByLabel('Catatan observasi').fill('Pantau suhu 30 menit');
 	await submitDialog(observation, 'Observasi');
 	await doctor.getByRole('button', { name: 'Evaluasi ulang' }).click();
+	await confirm(doctor, 'Evaluasi ulang');
 
 	await doctor.getByRole('button', { name: 'Buat surat sakit' }).click();
-	const letterDialog = doctor.getByRole('dialog');
-	await submitDialog(letterDialog, 'Buat surat');
+	await doctor.getByRole('dialog').getByRole('button', { name: 'Buat surat' }).click();
+	await confirm(doctor, 'Buat surat');
+	await expect(doctor.getByRole('dialog')).toBeHidden();
 
 	await doctor.getByRole('button', { name: 'Selesaikan kunjungan' }).click();
 	const dialog = doctor.getByRole('dialog');
 	await choose(doctor, 'Hasil kunjungan', 'Pulang');
 	await dialog.getByLabel('Catatan penutup').fill('Istirahat di rumah');
-	await submitDialog(dialog, 'Selesai dan kunci');
+	await dialog.getByRole('button', { name: 'Selesai dan kunci' }).click();
+	await confirm(doctor, 'Selesai dan kunci');
+	await expect(dialog).toBeHidden();
 	await expect(doctor.getByText(/^Pulang,/)).toBeVisible();
 
 	await doctor.getByRole('link', { name: 'PDF' }).click();

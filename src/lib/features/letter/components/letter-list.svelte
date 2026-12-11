@@ -3,7 +3,7 @@
 	import BanIcon from '@lucide/svelte/icons/ban';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import ReasonDialog from '#lib/components/shared/reason-dialog.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDateTime } from '#lib/format.ts';
 	import { LETTER_TYPE_LABEL, type LetterType } from '../constants.ts';
@@ -41,13 +41,13 @@
 				</p>
 				{#if letter.voidedAt}
 					<p class="text-xs text-muted-foreground">
-						<Badge variant="outline">Dibatalkan</Badge>
+						<StatusBadge tone="danger">Dibatalkan</StatusBadge>
 						{letter.voiderName}, {formatDateTime(letter.voidedAt)}: {letter.voidReason}
 					</p>
 				{/if}
 			</div>
 			<div class="flex flex-wrap gap-2">
-				<Button href={letterHref(letter.id)} variant="outline" size="sm">
+				<Button href={letterHref(letter.id)} variant="secondary" size="sm">
 					<PrinterIcon />
 					PDF
 				</Button>

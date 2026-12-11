@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import DateHead from '#lib/components/shared/date-head.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formatDateTime, formatDuration } from '#lib/format.ts';
 	import { SORT_BY, type Paging } from '#lib/list-query.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
-	import { OUTCOME_LABEL, type EncounterStatus, type Outcome } from '../constants.ts';
+	import type { EncounterStatus } from '../constants.ts';
 	import EncounterStatusBadge from './encounter-status-badge.svelte';
+	import OutcomeBadge from './outcome-badge.svelte';
 
 	type Visit = {
 		id: number;
@@ -32,7 +34,7 @@
 	const sort = $derived(paging.sort);
 </script>
 
-<Table.Root>
+<ListTable {total} {paging}>
 	<Table.Header>
 		<Table.Row>
 			<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
@@ -54,7 +56,7 @@
 					<p class="text-xs text-muted-foreground">
 						{visit.employeeNumber ?? 'Tanpa NIK'}{visit.department ? ` · ${visit.department}` : ''}
 					</p>
-					{#if visit.isWorkAccident}<Badge variant="destructive">Kecelakaan kerja</Badge>{/if}
+					{#if visit.isWorkAccident}<StatusBadge tone="danger">Kecelakaan kerja</StatusBadge>{/if}
 				</Table.Cell>
 				<Table.Cell>{visit.clinicName}</Table.Cell>
 				<Table.Cell>{formatDateTime(visit.checkedInAt)}</Table.Cell>
@@ -66,7 +68,7 @@
 				</Table.Cell>
 				<Table.Cell>
 					{#if visit.outcome}
-						{OUTCOME_LABEL[visit.outcome as Outcome]}
+						<OutcomeBadge outcome={visit.outcome} />
 					{:else}
 						<EncounterStatusBadge status={visit.status as EncounterStatus} />
 					{/if}
@@ -80,4 +82,4 @@
 			</Table.Row>
 		{/each}
 	</Table.Body>
-</Table.Root>
+</ListTable>

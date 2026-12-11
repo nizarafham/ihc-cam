@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -31,11 +31,20 @@
 	let { data, batches }: { data: SuperValidated<StockReturnInput>; batches: Batch[] } = $props();
 
 	// Baris per batch dikirim sebagai JSON, jadi form ini butuh JavaScript.
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ dataType: 'json', validators: zod4Client(stockReturnSchema) }
+		{
+			dataType: 'json',
+			validators: zod4Client(stockReturnSchema),
+			confirm: {
+				title: 'Kirim retur ini?',
+				description: 'Stok klinik langsung berkurang.',
+				label: 'Kirim retur'
+			},
+			redirectText: 'Retur dikirim.'
+		}
 	);
-	const { form: formData, errors, enhance, message, submitting } = form;
+	const { form: formData, errors, enhance, submitting } = form;
 
 	let sort = $state.raw(DEFAULT_SORT);
 	const rows = $derived(numberRows($formData.lines, sort));
@@ -53,12 +62,6 @@
 </script>
 
 <form method="POST" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root variant="destructive">
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<Table.Root>
 		<Table.Header>
 			<Table.Row>
@@ -87,7 +90,7 @@
 								ED {batch?.expiresOn ? formatCalendarDate(batch.expiresOn) : '-'}
 							</span>
 						{/if}
-						{#if batch?.isExpired}<Badge variant="destructive">Kedaluwarsa</Badge>{/if}
+						{#if batch?.isExpired}<StatusBadge tone="danger">Kedaluwarsa</StatusBadge>{/if}
 					</Table.Cell>
 					<Table.Cell>
 						{formatNumber(batch?.qty ?? 0)}

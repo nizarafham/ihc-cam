@@ -2,8 +2,8 @@
 	import { resolve } from '$app/paths';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { untrack } from 'svelte';
-	import { superForm } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -20,11 +20,16 @@
 
 	let { data, form: actionData }: PageProps = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data.form),
-		{ validators: zod4Client(patientSchema), resetForm: false }
+		{
+			validators: zod4Client(patientSchema),
+			resetForm: false,
+			confirm: { title: 'Daftarkan pasien dan mulai kunjungan?', label: 'Simpan dan mulai' },
+			redirectText: 'Kunjungan dimulai.'
+		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	// Tipe ActionData kehilangan field ini karena digabung dengan kegagalan form biasa.
 	type Duplicates = {
@@ -61,7 +66,7 @@
 					<Label for="cari">NIK atau nama</Label>
 					<Input id="cari" name="cari" type="search" value={data.search} />
 				</div>
-				<Button type="submit" variant="outline">
+				<Button type="submit" variant="secondary">
 					<SearchIcon />
 					Cari
 				</Button>
@@ -82,12 +87,6 @@
 		</Card.Header>
 		<Card.Content>
 			<form method="POST" action="?/daftar" class="space-y-4" use:enhance>
-				{#if $message}
-					<Alert.Root variant="destructive">
-						<Alert.Description>{$message}</Alert.Description>
-					</Alert.Root>
-				{/if}
-
 				{#if data.companies.length === 1}
 					<input type="hidden" name="companyId" value={$formData.companyId} />
 				{:else}

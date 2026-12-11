@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import ToneButton from '#lib/components/shared/tone-button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -29,11 +29,19 @@
 
 	let { data, items }: Props = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ id: 'review', dataType: 'json', validators: zod4Client(reviewSchema) }
+		{
+			id: 'review',
+			dataType: 'json',
+			validators: zod4Client(reviewSchema),
+			confirm: ({ decision }) =>
+				decision === REVIEW_DECISION.APPROVE
+					? { title: 'Setujui permintaan ini?', label: 'Setujui', tone: 'success' }
+					: { title: 'Tolak permintaan ini?', label: 'Tolak', tone: 'danger' }
+		}
 	);
-	const { form: formData, errors, enhance, message, submitting } = form;
+	const { form: formData, errors, enhance, submitting } = form;
 
 	let sort = $state.raw(DEFAULT_SORT);
 	const rows = $derived(numberRows($formData.items, sort));
@@ -63,12 +71,6 @@
 </script>
 
 <form method="POST" action="?/tinjau" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root variant="destructive">
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<Table.Root>
 		<Table.Header>
 			<Table.Row>
@@ -114,16 +116,21 @@
 	</div>
 
 	<div class="flex flex-wrap gap-2">
-		<Button type="submit" disabled={$submitting} onclick={() => decide(REVIEW_DECISION.APPROVE)}>
-			Setujui
-		</Button>
-		<Button
+		<ToneButton
 			type="submit"
-			variant="destructive"
+			tone="success"
+			disabled={$submitting}
+			onclick={() => decide(REVIEW_DECISION.APPROVE)}
+		>
+			Setujui
+		</ToneButton>
+		<ToneButton
+			type="submit"
+			tone="danger"
 			disabled={$submitting}
 			onclick={() => decide(REVIEW_DECISION.REJECT)}
 		>
 			Tolak
-		</Button>
+		</ToneButton>
 	</div>
 </form>

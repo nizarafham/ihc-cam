@@ -15,6 +15,7 @@
 	import TruckIcon from '@lucide/svelte/icons/truck';
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import ConfirmDialog from '#lib/components/shared/confirm-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { ROLE, ROLES_MANAGING_USERS, type Role } from '#lib/features/account/constants.ts';
@@ -134,14 +135,15 @@
 				<p class="truncate text-muted-foreground">{data.user.email}</p>
 			</div>
 			<form method="POST" action="/login?/keluar">
-				<Button type="submit" variant="ghost" class="w-full justify-start">
+				<Button type="submit" variant="destructive" class="w-full justify-start">
 					<LogOutIcon />
 					Keluar
 				</Button>
 			</form>
 		</Sidebar.Footer>
 	</Sidebar.Root>
-	<Sidebar.Inset>
+	<!-- min-w-0: tabel yang lebar menggulung di dalam tabelnya, bukan menggeser seluruh halaman. -->
+	<Sidebar.Inset class="min-w-0">
 		<header class="flex h-12 items-center gap-2 border-b px-4 print:hidden">
 			<Sidebar.Trigger />
 		</header>
@@ -155,3 +157,4 @@
 		</main>
 	</Sidebar.Inset>
 </Sidebar.Provider>
+<ConfirmDialog />

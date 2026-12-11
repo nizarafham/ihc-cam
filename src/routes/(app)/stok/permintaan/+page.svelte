@@ -6,7 +6,7 @@
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
@@ -55,7 +55,7 @@
 	{#if data.total === 0}
 		<EmptyState title="Belum ada permintaan" />
 	{:else}
-		<Table.Root>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
@@ -86,7 +86,7 @@
 								{#if SHIPPED_STATUSES.includes(request.status as StockRequestStatus)}
 									<Button
 										href={resolve('/(app)/stok/permintaan/[id]/surat-jalan', params)}
-										variant="outline"
+										variant="secondary"
 										size="sm"
 									>
 										<PrinterIcon />
@@ -98,8 +98,6 @@
 					</Table.Row>
 				{/each}
 			</Table.Body>
-		</Table.Root>
-
-		<ListPagination total={data.total} paging={data.paging} />
+		</ListTable>
 	{/if}
 </div>

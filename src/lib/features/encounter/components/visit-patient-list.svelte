@@ -38,6 +38,8 @@
 				{#if patient.followUp}
 					<ActionButton
 						action={startAction}
+						confirm={{ title: `Mulai kontrol ${patient.name}?`, label: 'Mulai' }}
+						redirectText="Kunjungan dimulai."
 						fields={{ patientId: patient.id, followUpId: patient.followUp.id }}
 						size="sm"
 					>
@@ -47,9 +49,11 @@
 				{/if}
 				<ActionButton
 					action={startAction}
+					confirm={{ title: `Mulai kunjungan ${patient.name}?`, label: 'Mulai' }}
+					redirectText="Kunjungan dimulai."
 					fields={{ patientId: patient.id }}
 					size="sm"
-					variant={patient.followUp ? 'outline' : 'default'}
+					tone={patient.followUp ? 'info' : 'primary'}
 				>
 					<PlayIcon />
 					Mulai kunjungan

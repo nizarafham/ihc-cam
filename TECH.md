@@ -134,6 +134,9 @@ Transaksi:
 - Warna, jarak, dan radius dari token tema. Tanpa kode hex, nilai arbitrer Tailwind, atau inline style.
 - Setiap halaman data punya state loading, kosong, dan error.
 - Setiap tabel punya kolom `No.` dan, jika ada aksi, kolom `Aksi` berisi tombol ikon + teks. Nama dan nomor bukan link. Isi tabel rata tengah (`layout.css`).
+- Tabel daftar memakai `ListTable`: jumlah baris di kiri atas, nomor halaman di kanan bawah, dan tabel lebar menggulung di dalam tabelnya. Form tambah dan edit milik halaman daftar tampil lewat `FormDialog`.
+- Setiap aksi yang mengubah data dikonfirmasi, dan hasilnya tampil sebagai toast di kanan atas: form lewat `actionForm`, tombol lewat `ActionButton` atau `ReasonDialog`.
+- Warna status lewat `StatusBadge`, warna tombol lewat `tone`. Keduanya dari token tema.
 - Judul halaman lewat `PageHeader`, tanpa kalimat penjelasan. Filter halaman lewat `FilterMenu` di kanan judul, filter tanggal lewat `DateHead` di kepala kolom.
 - Format lewat `lib/format.ts`: `Intl` dengan locale `id-ID`, zona `Asia/Jakarta`, mata uang IDR.
  

@@ -1,16 +1,16 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import type { ActionSize, ActionVariant } from './button-style.ts';
+	import type { ActionSize, ButtonTone } from './button-style.ts';
+	import ToneButton from './tone-button.svelte';
 
 	// Tombol yang membuka form di dialog. Isi form dibuat ulang setiap dialog dibuka.
 	type Props = {
 		label: string;
 		title: string;
-		description: string;
+		description?: string;
 		icon?: Component;
-		variant?: ActionVariant;
+		tone?: ButtonTone;
 		size?: ActionSize;
 		disabled?: boolean;
 		children: Snippet<[() => void]>;
@@ -21,7 +21,7 @@
 		title,
 		description,
 		icon: Icon,
-		variant = 'default',
+		tone = 'primary',
 		size = 'default',
 		disabled = false,
 		children
@@ -34,16 +34,16 @@
 <Dialog.Root bind:open>
 	<Dialog.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} {variant} {size} {disabled}>
+			<ToneButton {...props} {tone} {size} {disabled}>
 				{#if Icon}<Icon />{/if}
 				{label}
-			</Button>
+			</ToneButton>
 		{/snippet}
 	</Dialog.Trigger>
 	<Dialog.Content class="max-h-svh overflow-y-auto sm:max-w-xl">
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>
-			<Dialog.Description>{description}</Dialog.Description>
+			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 		{@render children(close)}
 	</Dialog.Content>

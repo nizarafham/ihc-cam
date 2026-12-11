@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -29,11 +29,19 @@
 	let { data, item, batches }: Props = $props();
 
 	// Komponen dibuat ulang ({#key}) saat lokasi atau item berganti, jadi cukup nilai awal.
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ validators: zod4Client(adjustmentSchema), resetForm: true }
+		{
+			validators: zod4Client(adjustmentSchema),
+			resetForm: true,
+			confirm: {
+				title: 'Catat pergerakan stok ini?',
+				description: 'Stok langsung berubah.',
+				label: 'Catat'
+			}
+		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	const DIRECTION_LABEL = { IN: 'Tambah stok', OUT: 'Kurangi stok' } as const;
 
@@ -64,11 +72,6 @@
 </script>
 
 <form method="POST" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root>
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
 	<input type="hidden" name="locationId" value={$formData.locationId} />
 	<input type="hidden" name="itemId" value={$formData.itemId} />
 

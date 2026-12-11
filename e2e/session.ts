@@ -20,6 +20,17 @@ export async function open(page: Page, path: string) {
 	await page.waitForLoadState('networkidle');
 }
 
+// Setiap aksi yang mengubah data harus disetujui lewat dialog konfirmasi.
+export async function confirm(page: Page, label: string) {
+	const dialog = page.getByRole('alertdialog');
+	await dialog.getByRole('button', { name: label, exact: true }).click();
+	await expect(dialog).toBeHidden();
+}
+
+// Pemberitahuan di kanan atas.
+export const notice = (page: Page, type: 'success' | 'error') =>
+	page.locator(`[data-sonner-toast][data-type="${type}"]`);
+
 // Href dari resolve() bisa relatif saat SSR, jadi URL dibaca setelah navigasi.
 export async function openUser(page: Page, email: string) {
 	await page.goto(`/admin/pengguna?cari=${encodeURIComponent(email)}`);

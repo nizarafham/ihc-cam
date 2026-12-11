@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { superForm, type SuperValidated } from 'sveltekit-superforms';
+	import type { SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -23,11 +23,19 @@
 
 	let { data, lines }: { data: SuperValidated<ReceiveReturnInput>; lines: Line[] } = $props();
 
-	const form = superForm(
+	const form = actionForm(
 		untrack(() => data),
-		{ dataType: 'json', validators: zod4Client(receiveReturnSchema) }
+		{
+			dataType: 'json',
+			validators: zod4Client(receiveReturnSchema),
+			confirm: {
+				title: 'Konfirmasi retur diterima?',
+				description: 'Stok gudang langsung bertambah.',
+				label: 'Konfirmasi terima'
+			}
+		}
 	);
-	const { form: formData, enhance, message, submitting } = form;
+	const { form: formData, enhance, submitting } = form;
 
 	let sort = $state.raw(DEFAULT_SORT);
 	const rows = $derived(numberRows($formData.lines, sort));
@@ -43,12 +51,6 @@
 </script>
 
 <form method="POST" action="?/terima" class="space-y-4" use:enhance>
-	{#if $message}
-		<Alert.Root variant="destructive">
-			<Alert.Description>{$message}</Alert.Description>
-		</Alert.Root>
-	{/if}
-
 	<Table.Root>
 		<Table.Header>
 			<Table.Row>

@@ -3,14 +3,15 @@
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
-	import ListPagination from '#lib/components/shared/list-pagination.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import StatusBadge from '#lib/components/shared/status-badge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { NO_BATCH, STOCK_MANAGER_ROLES } from '#lib/features/inventory/constants.ts';
@@ -40,11 +41,11 @@
 <div class="space-y-4">
 	<PageHeader title="Stok" subtitle={data.location?.name}>
 		{#if canManage}
-			<Button href={resolve('/(app)/stok/menipis')} variant="outline">
+			<Button href={resolve('/(app)/stok/menipis')} variant="secondary">
 				<TriangleAlertIcon />
 				Stok Menipis
 			</Button>
-			<Button href={resolve('/(app)/stok/riwayat')} variant="outline">
+			<Button href={resolve('/(app)/stok/riwayat')} variant="secondary">
 				<HistoryIcon />
 				Riwayat Stok
 			</Button>
@@ -73,7 +74,7 @@
 	{:else if data.total === 0}
 		<EmptyState title="Belum ada stok" />
 	{:else}
-		<Table.Root>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} sort={data.paging.sort} />
@@ -90,9 +91,7 @@
 						<Table.Cell>
 							<p class="font-medium">{row.name}</p>
 							<p class="font-mono text-xs text-muted-foreground">{row.code}</p>
-							{#if !row.isActive}
-								<Badge variant="secondary">Nonaktif</Badge>
-							{/if}
+							{#if !row.isActive}<ActiveBadge isActive={false} />{/if}
 						</Table.Cell>
 						<Table.Cell>
 							<p>{formatNumber(row.qty)} {row.baseUnitName}</p>
@@ -100,7 +99,7 @@
 								<p class="text-xs text-muted-foreground">min {formatNumber(row.minQty)}</p>
 							{/if}
 							{#if row.isLow}
-								<Badge variant="destructive">Menipis</Badge>
+								<StatusBadge tone="warning">Menipis</StatusBadge>
 							{/if}
 						</Table.Cell>
 						<Table.Cell>
@@ -117,7 +116,7 @@
 										{/if}
 										<span>{formatNumber(batch.qty)}</span>
 										{#if batch.isExpired}
-											<Badge variant="destructive">Kedaluwarsa</Badge>
+											<StatusBadge tone="danger">Kedaluwarsa</StatusBadge>
 										{/if}
 									</li>
 								{:else}
@@ -127,7 +126,7 @@
 						</Table.Cell>
 						{#if canManage}
 							<Table.Cell>
-								<Button href={historyHref(row.itemId)} variant="outline" size="sm">
+								<Button href={historyHref(row.itemId)} variant="secondary" size="sm">
 									<HistoryIcon />
 									Riwayat
 								</Button>
@@ -136,8 +135,6 @@
 					</Table.Row>
 				{/each}
 			</Table.Body>
-		</Table.Root>
-
-		<ListPagination total={data.total} paging={data.paging} />
+		</ListTable>
 	{/if}
 </div>

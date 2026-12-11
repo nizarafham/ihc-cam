@@ -50,5 +50,6 @@ export const itemListQuerySchema = z.object({
 		.catch('')
 });
 
+export type UnitInput = z.infer<typeof unitSchema>;
 export type ItemInput = z.infer<typeof itemSchema>;
 export type ItemUnitInput = z.infer<typeof itemUnitSchema>;
