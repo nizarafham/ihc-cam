@@ -1,19 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import SearchIcon from '@lucide/svelte/icons/search';
 	import { untrack } from 'svelte';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import VisitPatientList from '#lib/features/encounter/components/visit-patient-list.svelte';
+	import VisitPatientSearch from '#lib/features/encounter/components/visit-patient-search.svelte';
+	import type { VisitPatient } from '#lib/features/encounter/visit-patient.ts';
 	import PatientFields from '#lib/features/patient/components/patient-fields.svelte';
 	import { patientSchema } from '#lib/features/patient/schema.ts';
 	import type { PageProps } from './$types';
@@ -34,7 +32,7 @@
 	// Tipe ActionData kehilangan field ini karena digabung dengan kegagalan form biasa.
 	type Duplicates = {
 		text: string;
-		patients: Omit<PageProps['data']['patients'][number], 'followUp'>[];
+		patients: VisitPatient[];
 		canConfirm: boolean;
 	};
 	const duplicates = $derived(
@@ -56,28 +54,13 @@
 		back={{ href: resolve('/(app)/kunjungan'), label: 'Kunjungan' }}
 	/>
 
-	<Card.Root>
+	<!-- Dropdown pencarian boleh keluar dari batas kartu. -->
+	<Card.Root class="overflow-visible">
 		<Card.Header>
 			<Card.Title>Cari pasien</Card.Title>
 		</Card.Header>
 		<Card.Content class="space-y-4">
-			<form method="GET" class="flex flex-wrap items-end gap-2">
-				<div class="min-w-48 flex-1 space-y-2">
-					<Label for="cari">NIK atau nama</Label>
-					<Input id="cari" name="cari" type="search" value={data.search} />
-				</div>
-				<Button type="submit" variant="secondary">
-					<SearchIcon />
-					Cari
-				</Button>
-			</form>
-			{#if data.patients.length > 0}
-				<VisitPatientList patients={data.patients} />
-			{:else if data.search}
-				<p class="text-sm text-muted-foreground">
-					Tidak ada pasien yang cocok dengan “{data.search}”. Isi biodata di bawah.
-				</p>
-			{/if}
+			<VisitPatientSearch />
 		</Card.Content>
 	</Card.Root>
 

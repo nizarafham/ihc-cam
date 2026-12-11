@@ -19,14 +19,12 @@ export type McuSubject = {
 	birthDate: string;
 };
 
-// Hanya Dokter dan Perawat yang scope-nya mencakup perusahaan pasien (D-39, D-40).
+// Hanya dokter dan perawat yang scope-nya mencakup perusahaan pasien (D-40).
 function actingContext(actor: Actor, companyId: string): ActingContext | null {
-	const roles = actor.grants
-		.filter((grant) => grantCoversCompany(grant, companyId))
-		.map((grant) => grant.role);
-	if (roles.includes(ROLE.DOCTOR)) return { userId: actor.userId, role: ROLE.DOCTOR, companyId };
-	if (roles.includes(ROLE.NURSE)) return { userId: actor.userId, role: ROLE.NURSE, companyId };
-	return null;
+	const isStaff = actor.grants.some(
+		(grant) => grant.role === ROLE.CLINIC_STAFF && grantCoversCompany(grant, companyId)
+	);
+	return isStaff ? { userId: actor.userId, role: ROLE.CLINIC_STAFF, companyId } : null;
 }
 
 // Ringkasan MCU pasien, terbaru di depan. Tidak pernah gagal: apa pun masalahnya hasilnya kosong

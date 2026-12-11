@@ -54,20 +54,26 @@ const SOAP = soapSchema.parse({
 	diagnoses: [{ kind: 'PRIMARY', icd10Code: 'J06.9', name: 'ISPA' }]
 });
 
-const SICK_LEAVE = { restFrom: '2026-12-11', restUntil: '2026-12-13', note: '' };
+const SICK_LEAVE = {
+	restFrom: '2026-12-11',
+	restUntil: '2026-12-13',
+	note: '',
+	doctorName: 'dr. Contoh'
+};
 const REFERRAL = {
 	referredTo: 'RS Contoh',
 	reason: 'Pemeriksaan lanjut',
 	history: 'Batuk pilek 3 hari',
 	findings: 'Faring hiperemis',
-	treatment: ''
+	treatment: '',
+	doctorName: 'dr. Contoh'
 };
 const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Istirahat', dueOn: '' };
 
 async function setup(tx: Tx, patient = BUDI) {
 	await insertTestClinic(tx, 'CMP-001');
-	const nurse = await insertTestActor(tx, ROLE.NURSE, 'CMP-001');
-	const doctor = await insertTestActor(tx, ROLE.DOCTOR, 'CMP-001');
+	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
+	const doctor = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 	const encounterId = await registerAndStartVisit(nurse, patient, context);
 	const to = ENCOUNTER_STATUS.WITH_DOCTOR;
 	await moveEncounter(doctor, encounterId, { to, reason: '' }, context);
@@ -81,7 +87,11 @@ describe('surat (D-66)', () => {
 			await saveSoap(doctor, encounterId, SOAP, context);
 			const letterId = await issueSickLeave(doctor, encounterId, SICK_LEAVE, context);
 			const { content } = await getLetter(doctor, encounterId, letterId, context);
-			expect(content).toMatchObject({ type: 'SICK_LEAVE', restDays: 3 });
+			expect(content).toMatchObject({
+				type: 'SICK_LEAVE',
+				restDays: 3,
+				doctorName: 'dr. Contoh'
+			});
 			expect(JSON.stringify(content)).not.toContain('J06.9');
 		});
 	});
@@ -97,10 +107,10 @@ describe('surat (D-66)', () => {
 		});
 	});
 
-	it('hanya dokter pemeriksa yang membuat surat, juga setelah kunjungan selesai', async () => {
+	it('hanya akun pemeriksa yang membuat surat, juga setelah kunjungan selesai', async () => {
 		await withRollback(async (tx) => {
 			const { nurse, doctor, encounterId } = await setup(tx);
-			const other = await insertTestActor(tx, ROLE.DOCTOR, 'CMP-001');
+			const other = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 			await saveSoap(doctor, encounterId, SOAP, context);
 			await finishEncounter(doctor, encounterId, FINISH, context);
 			const issueAs = (actor: typeof nurse) =>
@@ -109,7 +119,7 @@ describe('surat (D-66)', () => {
 			await expect(issueAs(other)).rejects.toThrow(ConflictError);
 			const letterId = await issueAs(doctor);
 
-			const outsider = await insertTestActor(tx, ROLE.DOCTOR, 'CMP-LAIN');
+			const outsider = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-LAIN');
 			await expect(getLetter(outsider, encounterId, letterId, context)).rejects.toThrow(
 				NotFoundError
 			);

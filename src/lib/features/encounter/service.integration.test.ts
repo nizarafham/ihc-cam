@@ -81,8 +81,8 @@ const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Boleh kembali bekerj
 
 async function setup(tx: Tx, companyId = 'CMP-ENC') {
 	await insertTestClinic(tx, companyId);
-	const nurse = await insertTestActor(tx, ROLE.NURSE, companyId);
-	const doctor = await insertTestActor(tx, ROLE.DOCTOR, companyId);
+	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
+	const doctor = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
 	const encounterId = await registerAndStartVisit(nurse, patientInput(companyId), context);
 	return { companyId, nurse, doctor, encounterId };
 }
@@ -184,7 +184,7 @@ describe('kunjungan dengan dokter', () => {
 		});
 	});
 
-	it('perawat ditolak menyelesaikan kunjungan yang sudah diperiksa dokter', async () => {
+	it('akun lain ditolak menyelesaikan kunjungan yang sudah diperiksa (D-67, D-69)', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
 			await examine(s);
@@ -198,6 +198,17 @@ describe('kunjungan dengan dokter', () => {
 			await expect(move(s.nurse, s.encounterId, ENCOUNTER_STATUS.CANCELLED)).rejects.toThrow(
 				ConflictError
 			);
+		});
+	});
+
+	it('salah tekan "Mulai periksa" bisa dikembalikan lalu diselesaikan tanpa SOAP (D-69)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await move(s.nurse, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
+			await move(s.nurse, s.encounterId, ENCOUNTER_STATUS.IN_NURSING);
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			expect(encounter.status).toBe(ENCOUNTER_STATUS.FINISHED);
 		});
 	});
 
@@ -220,15 +231,12 @@ describe('kunjungan dengan dokter', () => {
 		});
 	});
 
-	it('dokter mengubah asesmen yang sudah dikirim, nilai lama dan baru tercatat (D-60)', async () => {
+	it('asesmen yang sudah dikirim bisa diubah, nilai lama dan baru tercatat (D-60)', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
 			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
 			await move(s.nurse, s.encounterId, ENCOUNTER_STATUS.WAITING_DOCTOR);
 			const changed = { ...ASSESSMENT, systolic: 140 };
-			await expect(saveAssessment(s.nurse, s.encounterId, changed, context)).rejects.toThrow(
-				ConflictError
-			);
 			await saveAssessment(s.doctor, s.encounterId, changed, context);
 
 			const [log] = await tx
@@ -248,7 +256,7 @@ describe('kunjungan dengan dokter', () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
 			await examine(s);
-			const other = await insertTestActor(tx, ROLE.DOCTOR, s.companyId);
+			const other = await insertTestActor(tx, ROLE.CLINIC_STAFF, s.companyId);
 			await expect(saveSoap(other, s.encounterId, SOAP, context)).rejects.toThrow(ConflictError);
 			await move(other, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
 			await saveSoap(other, s.encounterId, SOAP, context);
@@ -358,7 +366,7 @@ describe('kontrol ulang (D-62)', () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
 			const followUp = await finishWithControl(s);
-			const outsider = await insertTestActor(tx, ROLE.NURSE, 'CMP-LAIN');
+			const outsider = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-LAIN');
 			await expect(cancelFollowUp(outsider, followUp.id, 'x', context)).rejects.toThrow(
 				NotFoundError
 			);
@@ -443,7 +451,7 @@ describe('akses (ERR-17, AC-36)', () => {
 	it('klinik lain mendapat 404 untuk melihat maupun mengubah', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
-			const outsider = await insertTestActor(tx, ROLE.NURSE, 'CMP-LAIN');
+			const outsider = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-LAIN');
 			await expect(detail(outsider, s.encounterId)).rejects.toThrow(NotFoundError);
 			await expect(finishEncounter(outsider, s.encounterId, FINISH, context)).rejects.toThrow(
 				NotFoundError

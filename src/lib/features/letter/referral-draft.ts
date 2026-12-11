@@ -25,6 +25,7 @@ export function referralDraft({ soap, dispensings }: Source): ReferralInput {
 		reason: '',
 		history: soap?.subjective ?? '',
 		findings: soap?.objective ?? '',
-		treatment
+		treatment,
+		doctorName: ''
 	};
 }

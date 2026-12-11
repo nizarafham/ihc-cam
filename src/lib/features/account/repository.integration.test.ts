@@ -30,7 +30,7 @@ describe('selectGrantRows', () => {
 	it('hanya memuat role aktif beserta scope-nya', async () => {
 		await withRollback(async (tx) => {
 			const userId = await createUser(tx, 'Ganda', [
-				{ role: ROLE.DOCTOR, companyId: A },
+				{ role: ROLE.CLINIC_STAFF, companyId: A },
 				{ role: ROLE.IHC_ADMIN, companyId: B }
 			]);
 			const adminRole = await repository.findUserRole(tx, userId, ROLE.IHC_ADMIN);
@@ -38,7 +38,7 @@ describe('selectGrantRows', () => {
 
 			const rows = await repository.selectGrantRows(tx, userId);
 
-			expect(rows).toEqual([{ role: ROLE.DOCTOR, companyId: A }]);
+			expect(rows).toEqual([{ role: ROLE.CLINIC_STAFF, companyId: A }]);
 		});
 	});
 });
@@ -48,8 +48,8 @@ const WINDOW = listWindow(TEST_LIST.paging);
 describe('listUsers', () => {
 	it('membatasi ke user yang punya scope di perusahaan filter', async () => {
 		await withRollback(async (tx) => {
-			const inA = await createUser(tx, 'Perawat A', [{ role: ROLE.NURSE, companyId: A }]);
-			await createUser(tx, 'Perawat B', [{ role: ROLE.NURSE, companyId: B }]);
+			const inA = await createUser(tx, 'Perawat A', [{ role: ROLE.CLINIC_STAFF, companyId: A }]);
+			await createUser(tx, 'Perawat B', [{ role: ROLE.CLINIC_STAFF, companyId: B }]);
 
 			const rows = await repository.listUsers(tx, {
 				companyIds: [A],
@@ -63,7 +63,7 @@ describe('listUsers', () => {
 
 	it('pencarian memperlakukan % sebagai teks biasa', async () => {
 		await withRollback(async (tx) => {
-			await createUser(tx, 'Perawat A', [{ role: ROLE.NURSE, companyId: A }]);
+			await createUser(tx, 'Perawat A', [{ role: ROLE.CLINIC_STAFF, companyId: A }]);
 
 			const total = await repository.countUsers(tx, { companyIds: [A], search: '%' });
 
@@ -73,11 +73,11 @@ describe('listUsers', () => {
 
 	it('jumlah query sama untuk 1 dan 50 user', async () => {
 		await withRollback(async (tx) => {
-			const first = await createUser(tx, 'User 00', [{ role: ROLE.NURSE, companyId: A }]);
+			const first = await createUser(tx, 'User 00', [{ role: ROLE.CLINIC_STAFF, companyId: A }]);
 			const others = await Promise.all(
 				Array.from({ length: 49 }, (_, index) =>
 					createUser(tx, `User ${String(index + 1).padStart(2, '0')}`, [
-						{ role: ROLE.NURSE, companyId: A },
+						{ role: ROLE.CLINIC_STAFF, companyId: A },
 						{ role: ROLE.PIC, companyId: A }
 					])
 				)
@@ -101,8 +101,8 @@ describe('listUsers', () => {
 describe('constraint', () => {
 	it('scope yang sama untuk user+role yang sama ditolak sebagai duplikat', async () => {
 		await withRollback(async (tx) => {
-			const userId = await createUser(tx, 'Dokter', [{ role: ROLE.DOCTOR, companyId: A }]);
-			const role = await repository.findUserRole(tx, userId, ROLE.DOCTOR);
+			const userId = await createUser(tx, 'Dokter', [{ role: ROLE.CLINIC_STAFF, companyId: A }]);
+			const role = await repository.findUserRole(tx, userId, ROLE.CLINIC_STAFF);
 
 			const duplicate = repository.insertScope(tx, role?.id ?? 0, A).then(
 				() => null,

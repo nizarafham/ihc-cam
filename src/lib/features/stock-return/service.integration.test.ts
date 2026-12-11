@@ -31,7 +31,7 @@ async function actorWith(tx: Tx, role: Role, companyId: string | null = null): P
 async function setup(tx: Tx, companyId: string) {
 	const [pharmacist, nurse] = await Promise.all([
 		actorWith(tx, ROLE.CAM_PHARMACIST),
-		actorWith(tx, ROLE.NURSE, companyId)
+		actorWith(tx, ROLE.CLINIC_STAFF, companyId)
 	]);
 	const clinic = await insertTestClinic(tx, companyId);
 	const { itemId } = await insertTestItem(tx, { requiresBatch: true });
@@ -143,7 +143,7 @@ describe('retur klinik ke gudang (D-56)', () => {
 	it('menjawab 404 untuk perawat klinik lain (ERR-17)', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx, 'TEST-RT-SATU');
-			const otherNurse = await actorWith(tx, ROLE.NURSE, 'TEST-RT-DUA');
+			const otherNurse = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-RT-DUA');
 			await insertTestClinic(tx, 'TEST-RT-DUA');
 			const returnId = await sendReturn(
 				s.nurse,

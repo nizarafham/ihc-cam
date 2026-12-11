@@ -1,8 +1,8 @@
 export const ROLE = {
 	SUPERADMIN: 'SUPERADMIN',
 	IHC_ADMIN: 'IHC_ADMIN',
-	DOCTOR: 'DOCTOR',
-	NURSE: 'NURSE',
+	// Dokter dan perawat memakai satu komputer, jadi satu akun (D-69).
+	CLINIC_STAFF: 'CLINIC_STAFF',
 	CAM_PHARMACIST: 'CAM_PHARMACIST',
 	PURCHASING: 'PURCHASING',
 	PIC: 'PIC'
@@ -15,8 +15,7 @@ export const ROLES: readonly Role[] = Object.values(ROLE);
 export const ROLE_LABEL: Record<Role, string> = {
 	SUPERADMIN: 'Superadmin',
 	IHC_ADMIN: 'Admin IHC',
-	DOCTOR: 'Dokter IHC',
-	NURSE: 'Perawat IHC',
+	CLINIC_STAFF: 'Dokter/Perawat IHC',
 	CAM_PHARMACIST: 'Farmasi CAM',
 	PURCHASING: 'Purchasing',
 	PIC: 'PIC Perusahaan'
@@ -34,8 +33,7 @@ export type ScopeKind = (typeof SCOPE_KIND)[keyof typeof SCOPE_KIND];
 export const ROLE_SCOPE_KIND: Record<Role, ScopeKind> = {
 	SUPERADMIN: SCOPE_KIND.GLOBAL,
 	IHC_ADMIN: SCOPE_KIND.COMPANY,
-	DOCTOR: SCOPE_KIND.COMPANY,
-	NURSE: SCOPE_KIND.COMPANY,
+	CLINIC_STAFF: SCOPE_KIND.COMPANY,
 	CAM_PHARMACIST: SCOPE_KIND.GLOBAL,
 	PURCHASING: SCOPE_KIND.GLOBAL,
 	PIC: SCOPE_KIND.COMPANY
@@ -45,9 +43,8 @@ export const ROLE_SCOPE_KIND: Record<Role, ScopeKind> = {
 // Admin IHC hanya untuk perusahaan dalam scope-nya; dicek di service.
 export const GRANTABLE_ROLES: Record<Role, readonly Role[]> = {
 	SUPERADMIN: ROLES,
-	IHC_ADMIN: [ROLE.NURSE, ROLE.DOCTOR, ROLE.PIC],
-	DOCTOR: [],
-	NURSE: [],
+	IHC_ADMIN: [ROLE.CLINIC_STAFF, ROLE.PIC],
+	CLINIC_STAFF: [],
 	CAM_PHARMACIST: [],
 	PURCHASING: [],
 	PIC: []

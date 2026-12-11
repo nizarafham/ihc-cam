@@ -4,8 +4,7 @@ import { login, submitLogin } from './session.ts';
 const ROLE_ACCOUNTS = [
 	{ email: 'superadmin@ihc.test', role: 'Superadmin', menus: ['Pengguna', 'Klinik', 'Audit log'] },
 	{ email: 'admin.satu@ihc.test', role: 'Admin IHC', menus: ['Pengguna'] },
-	{ email: 'dokter.satu@ihc.test', role: 'Dokter IHC', menus: [] },
-	{ email: 'perawat.satu@ihc.test', role: 'Perawat IHC', menus: [] },
+	{ email: 'klinik.satu@ihc.test', role: 'Dokter/Perawat IHC', menus: [] },
 	{ email: 'farmasi.cam@ihc.test', role: 'Farmasi CAM', menus: [] },
 	{ email: 'pic.satu@ihc.test', role: 'PIC Perusahaan', menus: [] }
 ];
@@ -41,7 +40,7 @@ test('halaman aplikasi tanpa sesi diarahkan ke login', async ({ page }) => {
 });
 
 test('keluar mengakhiri sesi', async ({ page }) => {
-	await login(page, 'perawat.satu@ihc.test');
+	await login(page, 'klinik.satu@ihc.test');
 	await page.getByRole('button', { name: 'Keluar' }).click();
 	await expect(page).toHaveURL(/\/login$/);
 	await page.goto('/');

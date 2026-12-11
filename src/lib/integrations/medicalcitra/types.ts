@@ -12,8 +12,8 @@ export const SEX = { MALE: 'MALE', FEMALE: 'FEMALE' } as const;
 
 export type Sex = (typeof SEX)[keyof typeof SEX];
 
-// Hanya role ini yang ada di kontrak API ringkasan (D-39).
-export type ActingRole = typeof ROLE.DOCTOR | typeof ROLE.NURSE | typeof ROLE.PIC;
+// Hanya role ini yang boleh memakai API ringkasan.
+export type ActingRole = typeof ROLE.CLINIC_STAFF | typeof ROLE.PIC;
 
 export type ActingContext = {
 	userId: string;

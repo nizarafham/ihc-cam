@@ -36,14 +36,14 @@ describe('requireRole', () => {
 		const locals = {
 			user,
 			grants: buildGrants([
-				{ role: ROLE.DOCTOR, companyId: 'A' },
+				{ role: ROLE.CLINIC_STAFF, companyId: 'A' },
 				{ role: ROLE.IHC_ADMIN, companyId: 'B' }
 			])
 		};
 
-		const actor = requireRole(locals, ROLE.DOCTOR);
+		const actor = requireRole(locals, ROLE.CLINIC_STAFF);
 
-		expect(actor.grants.map((grant) => grant.role)).toEqual([ROLE.DOCTOR]);
+		expect(actor.grants.map((grant) => grant.role)).toEqual([ROLE.CLINIC_STAFF]);
 	});
 });
 

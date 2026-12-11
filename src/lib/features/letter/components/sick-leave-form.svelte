@@ -55,5 +55,14 @@
 		<Form.Description>Surat ini dibaca perusahaan. Jangan tulis diagnosis.</Form.Description>
 		<Form.FieldErrors />
 	</Form.Field>
+	<Form.Field {form} name="doctorName">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Nama dokter</Form.Label>
+				<Input {...props} bind:value={$formData.doctorName} />
+			{/snippet}
+		</Form.Control>
+		<Form.FieldErrors />
+	</Form.Field>
 	<Form.Button disabled={$submitting}>{$submitting ? 'Membuat...' : 'Buat surat'}</Form.Button>
 </form>

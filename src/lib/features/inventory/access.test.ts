@@ -18,7 +18,7 @@ function catchThrown(run: () => unknown): unknown {
 
 describe('akses stok awal dan penyesuaian (D-58)', () => {
 	it('menolak Dokter IHC dengan 403 (AC-INV-08)', () => {
-		const locals = { user, grants: buildGrants([{ role: ROLE.DOCTOR, companyId: 'A' }]) };
+		const locals = { user, grants: buildGrants([{ role: ROLE.CLINIC_STAFF, companyId: 'A' }]) };
 
 		const thrown = catchThrown(() => requireRole(locals, STOCK_MANAGER_ROLES));
 

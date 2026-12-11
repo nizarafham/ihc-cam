@@ -22,10 +22,7 @@ import {
 } from './schema.ts';
 
 type Subject = { companyId: string; patientId: number };
-type LetterHeader = Pick<
-	LetterContent,
-	'clinicName' | 'companyName' | 'doctorName' | 'issuedOn' | 'patient'
->;
+type LetterHeader = Pick<LetterContent, 'clinicName' | 'companyName' | 'issuedOn' | 'patient'>;
 
 function letterAudit(
 	actor: Actor,
@@ -65,7 +62,7 @@ export async function getLetter(
 	return { ...letter, content: letterContentSchema.parse(letter.content) };
 }
 
-// Surat hanya dibuat dokter yang memeriksa, dan tidak bisa diubah setelah dibuat (D-66, D-67).
+// Surat hanya dibuat akun yang memeriksa, dan tidak bisa diubah setelah dibuat (D-66, D-69).
 async function issueLetter(
 	actor: Actor,
 	encounterId: number,
@@ -78,7 +75,6 @@ async function issueLetter(
 		const content = await write(tx, {
 			clinicName: encounter.clinicName,
 			companyName: encounter.companyName,
-			doctorName: encounter.doctorName ?? '',
 			issuedOn: todayInJakarta(),
 			patient: {
 				name: encounter.patientName,
@@ -112,6 +108,7 @@ export async function issueSickLeave(
 		Promise.resolve({
 			type: LETTER_TYPE.SICK_LEAVE,
 			...header,
+			doctorName: input.doctorName,
 			restFrom: input.restFrom,
 			restUntil: input.restUntil,
 			// Hari pertama ikut dihitung.

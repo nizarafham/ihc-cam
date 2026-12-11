@@ -58,7 +58,7 @@ async function actorWith(tx: Tx, role: Role, companyId: string | null = null): P
 async function setup(tx: Tx, companyId: string) {
 	const [pharmacist, nurse] = await Promise.all([
 		actorWith(tx, ROLE.CAM_PHARMACIST),
-		actorWith(tx, ROLE.NURSE, companyId)
+		actorWith(tx, ROLE.CLINIC_STAFF, companyId)
 	]);
 	const clinic = await insertTestClinic(tx, companyId);
 	const item = await insertTestItem(tx, { requiresBatch: true, conversions: [10] });
@@ -279,7 +279,7 @@ describe('alur permintaan stok (D-42, D-43)', () => {
 			const s = await setup(tx, 'TEST-RQ-SATU');
 			await insertTestClinic(tx, 'TEST-RQ-DUA');
 			const [otherNurse, purchasing] = await Promise.all([
-				actorWith(tx, ROLE.NURSE, 'TEST-RQ-DUA'),
+				actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-RQ-DUA'),
 				actorWith(tx, ROLE.PURCHASING)
 			]);
 			const requestId = await submit(s);
@@ -296,7 +296,7 @@ describe('konkurensi pengiriman', () => {
 		const created = await testDb.transaction(async (tx) => {
 			const [pharmacist, nurse] = await Promise.all([
 				actorWith(tx, ROLE.CAM_PHARMACIST),
-				actorWith(tx, ROLE.NURSE, 'TEST-RQ-KONKUREN')
+				actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-RQ-KONKUREN')
 			]);
 			const clinic = await insertTestClinic(tx, 'TEST-RQ-KONKUREN');
 			const item = await insertTestItem(tx);
@@ -428,7 +428,7 @@ describe('listRequests', () => {
 		await withRollback(async (tx) => {
 			const [pharmacist, nurse] = await Promise.all([
 				actorWith(tx, ROLE.CAM_PHARMACIST),
-				actorWith(tx, ROLE.NURSE, 'TEST-LIST')
+				actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-LIST')
 			]);
 			const clinic = await insertTestClinic(tx, 'TEST-LIST');
 			const insertRequests = (count: number) =>

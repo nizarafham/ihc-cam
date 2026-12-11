@@ -28,7 +28,7 @@ const BUDI = {
 describe('listMcuSummaries', () => {
 	it('menampilkan ringkasan terbaru lebih dulu dan mencatat aksesnya (AC-21)', async () => {
 		await withRollback(async (tx) => {
-			const nurse = await insertTestActor(tx, ROLE.NURSE, 'CMP-001');
+			const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 			const summaries = await listMcuSummaries(nurse, BUDI);
 			expect(summaries.map((row) => row.mcuDate)).toEqual(['2026-03-12', '2025-03-10']);
 			const logs = await tx
@@ -41,7 +41,7 @@ describe('listMcuSummaries', () => {
 
 	it('kosong jika tanggal lahir beda, NIK kosong, API gangguan, atau bukan role klinis', async () => {
 		await withRollback(async (tx) => {
-			const nurse = await insertTestActor(tx, ROLE.NURSE, 'CMP-001');
+			const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 			const superadmin = await insertTestActor(tx, ROLE.SUPERADMIN);
 			const broken = { ...BUDI, employeeNumber: 'EMP-0500', birthDate: '1985-07-07' };
 			expect(await listMcuSummaries(nurse, { ...BUDI, birthDate: '1990-05-13' })).toEqual([]);
@@ -51,13 +51,11 @@ describe('listMcuSummaries', () => {
 		});
 	});
 
-	it('dokter melihat MCU dari perusahaan sebelumnya, perawat tidak (D-39)', async () => {
+	it('MCU dari perusahaan sebelumnya ikut tampil (D-39, D-69)', async () => {
 		await withRollback(async (tx) => {
 			const ahmad = { ...BUDI, employeeNumber: 'A1', birthDate: '1988-01-20' };
-			const nurse = await insertTestActor(tx, ROLE.NURSE, 'CMP-001');
-			const doctor = await insertTestActor(tx, ROLE.DOCTOR, 'CMP-001');
-			expect(await listMcuSummaries(nurse, ahmad)).toHaveLength(1);
-			expect(await listMcuSummaries(doctor, ahmad)).toHaveLength(2);
+			const staff = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
+			expect(await listMcuSummaries(staff, ahmad)).toHaveLength(2);
 		});
 	});
 });

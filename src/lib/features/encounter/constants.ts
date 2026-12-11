@@ -1,5 +1,3 @@
-import { ROLE, type Role } from '#lib/features/account/constants.ts';
-
 export const ENCOUNTER_STATUS = {
 	IN_NURSING: 'IN_NURSING',
 	WAITING_DOCTOR: 'WAITING_DOCTOR',
@@ -20,47 +18,37 @@ export const ENCOUNTER_STATUS_LABEL: Record<EncounterStatus, string> = {
 	CANCELLED: 'Batal'
 };
 
-// Satu-satunya peta transisi kunjungan (aturan domain 5): status asal → status tujuan → role yang boleh.
-// Syarat tambahan (dokter pemeriksa, isi yang wajib) ada di permissions.ts dan status.server.ts.
-export const ENCOUNTER_TRANSITIONS: Record<
-	EncounterStatus,
-	Partial<Record<EncounterStatus, readonly Role[]>>
-> = {
-	IN_NURSING: {
-		WAITING_DOCTOR: [ROLE.NURSE],
+// Satu-satunya peta transisi kunjungan (aturan domain 5).
+// Syarat tambahan (role, akun pemeriksa, isi yang wajib) ada di permissions.ts dan status.server.ts.
+export const ENCOUNTER_TRANSITIONS: Record<EncounterStatus, readonly EncounterStatus[]> = {
+	IN_NURSING: [
+		ENCOUNTER_STATUS.WAITING_DOCTOR,
 		// Darurat: dokter boleh langsung memeriksa tanpa asesmen (D-64).
-		WITH_DOCTOR: [ROLE.DOCTOR],
+		ENCOUNTER_STATUS.WITH_DOCTOR,
 		// Tanpa dokter (D-67).
-		FINISHED: [ROLE.NURSE],
-		CANCELLED: [ROLE.NURSE, ROLE.DOCTOR]
-	},
-	WAITING_DOCTOR: {
-		// Perawat menarik kembali, atau dokter mengembalikan (D-60).
-		IN_NURSING: [ROLE.NURSE, ROLE.DOCTOR],
-		WITH_DOCTOR: [ROLE.DOCTOR],
-		CANCELLED: [ROLE.NURSE, ROLE.DOCTOR]
-	},
-	WITH_DOCTOR: {
-		IN_NURSING: [ROLE.DOCTOR],
-		// Dokter lain mengambil alih dalam kunjungan yang sama (FR-IHC-033).
-		WITH_DOCTOR: [ROLE.DOCTOR],
-		OBSERVATION: [ROLE.DOCTOR],
-		FINISHED: [ROLE.DOCTOR]
-	},
-	OBSERVATION: {
-		WITH_DOCTOR: [ROLE.DOCTOR]
-	},
-	FINISHED: {},
-	CANCELLED: {}
+		ENCOUNTER_STATUS.FINISHED,
+		ENCOUNTER_STATUS.CANCELLED
+	],
+	WAITING_DOCTOR: [
+		// Ditarik kembali, misalnya dokter tidak ada (D-60).
+		ENCOUNTER_STATUS.IN_NURSING,
+		ENCOUNTER_STATUS.WITH_DOCTOR,
+		ENCOUNTER_STATUS.CANCELLED
+	],
+	WITH_DOCTOR: [
+		ENCOUNTER_STATUS.IN_NURSING,
+		// Akun lain mengambil alih dalam kunjungan yang sama (FR-IHC-033).
+		ENCOUNTER_STATUS.WITH_DOCTOR,
+		ENCOUNTER_STATUS.OBSERVATION,
+		ENCOUNTER_STATUS.FINISHED
+	],
+	OBSERVATION: [ENCOUNTER_STATUS.WITH_DOCTOR],
+	FINISHED: [],
+	CANCELLED: []
 };
 
-export function canTransition(
-	from: EncounterStatus,
-	to: EncounterStatus,
-	roles: readonly Role[]
-): boolean {
-	const allowed = ENCOUNTER_TRANSITIONS[from][to] ?? [];
-	return allowed.some((role) => roles.includes(role));
+export function canTransition(from: EncounterStatus, to: EncounterStatus): boolean {
+	return ENCOUNTER_TRANSITIONS[from].includes(to);
 }
 
 export const ACTIVE_STATUSES: readonly EncounterStatus[] = [

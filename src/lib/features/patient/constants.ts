@@ -8,8 +8,8 @@ export const SEX_LABEL: Record<Sex, string> = {
 	FEMALE: 'Perempuan'
 };
 
-// Perawat dan Dokter IHC bekerja di klinik dalam scope-nya.
-export const CLINICAL_ROLES: readonly Role[] = [ROLE.NURSE, ROLE.DOCTOR];
+// Dokter dan perawat bekerja di klinik dalam scope-nya, dengan satu role (D-69).
+export const CLINICAL_ROLES: readonly Role[] = [ROLE.CLINIC_STAFF];
 
 // Superadmin hanya melihat, dan aksesnya tercatat di audit (AC-36).
 export const RECORD_VIEWER_ROLES: readonly Role[] = [...CLINICAL_ROLES, ROLE.SUPERADMIN];

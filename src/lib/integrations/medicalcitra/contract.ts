@@ -31,8 +31,8 @@ export type ContractRole = (typeof CONTRACT_ROLE)[keyof typeof CONTRACT_ROLE];
 
 export const CONTRACT_ROLE_OF: Record<ActingRole, ContractRole> = {
 	[ROLE.PIC]: CONTRACT_ROLE.PIC,
-	[ROLE.NURSE]: CONTRACT_ROLE.PERAWAT_IHC,
-	[ROLE.DOCTOR]: CONTRACT_ROLE.DOKTER_IHC
+	// Satu akun untuk dokter dan perawat, dan keduanya melihat MCU dari PT sebelumnya (D-10, D-69).
+	[ROLE.CLINIC_STAFF]: CONTRACT_ROLE.DOKTER_IHC
 };
 
 export const MAX_PER_PAGE = 100;

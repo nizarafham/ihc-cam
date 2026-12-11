@@ -14,8 +14,11 @@ import type { ActingContext } from './types.ts';
 const PT_SATU = 'CMP-001';
 
 const pic: ActingContext = { userId: 'user-pic', role: ROLE.PIC, companyId: PT_SATU };
-const nurse: ActingContext = { userId: 'user-nurse', role: ROLE.NURSE, companyId: PT_SATU };
-const doctor: ActingContext = { userId: 'user-doctor', role: ROLE.DOCTOR, companyId: PT_SATU };
+const staff: ActingContext = {
+	userId: 'user-staff',
+	role: ROLE.CLINIC_STAFF,
+	companyId: PT_SATU
+};
 
 function client(overrides: { apiKey?: string; fetch?: typeof fetch } = {}) {
 	return createRingkasanClient({
@@ -48,12 +51,12 @@ describe('header peminta (FR-IHC-055)', () => {
 	it('mengirim kunci API, identitas, role kontrak, perusahaan, dan request id', async () => {
 		const spy = vi.fn(mockFetch);
 
-		const result = await client({ fetch: spy }).getMcuHistory(doctor, 'PAT-000101');
+		const result = await client({ fetch: spy }).getMcuHistory(staff, 'PAT-000101');
 
 		const init = spy.mock.calls[0]?.[1];
 		const headers = new Headers(init?.headers);
 		expect(headers.get(HEADER.AUTHORIZATION)).toBe(`Bearer ${MOCK_API_KEY}`);
-		expect(headers.get(HEADER.ACTING_USER_ID)).toBe('user-doctor');
+		expect(headers.get(HEADER.ACTING_USER_ID)).toBe('user-staff');
 		expect(headers.get(HEADER.ACTING_ROLE)).toBe('DOKTER_IHC');
 		expect(headers.get(HEADER.ACTING_COMPANY_ID)).toBe(PT_SATU);
 		expect(headers.get(HEADER.REQUEST_ID)).toBe(result.requestId);
@@ -100,14 +103,8 @@ describe('riwayat ringkasan MCU per role', () => {
 		expect(data.map((item) => item.encounterId)).toEqual(['ENC-2026-0500']);
 	});
 
-	it('Perawat disamakan dengan PIC selama D-10 masih PROPOSED', async () => {
-		const { data } = await client().getMcuHistory(nurse, 'PAT-000103');
-
-		expect(data.map((item) => item.encounterId)).toEqual(['ENC-2026-0500']);
-	});
-
-	it('KT-08: Dokter melihat encounter dari PT sebelumnya (D-39)', async () => {
-		const { data } = await client().getMcuHistory(doctor, 'PAT-000103');
+	it('KT-08: Dokter/Perawat melihat encounter dari PT sebelumnya (D-39, D-69)', async () => {
+		const { data } = await client().getMcuHistory(staff, 'PAT-000103');
 
 		expect(data.map((item) => item.encounterId)).toEqual(['ENC-2026-0500', 'ENC-2025-0777']);
 	});
@@ -120,20 +117,20 @@ describe('riwayat ringkasan MCU per role', () => {
 	});
 
 	it('KT-04: encounter yang belum dirilis tidak dikembalikan', async () => {
-		const { data } = await client().getMcuHistory(doctor, 'PAT-000106');
+		const { data } = await client().getMcuHistory(staff, 'PAT-000106');
 
 		expect(data.map((item) => item.encounterId)).toEqual(['ENC-2024-0300']);
 	});
 
 	it('status setelah follow-up ikut dipetakan', async () => {
-		const { data } = await client().getMcuHistory(doctor, 'PAT-000104');
+		const { data } = await client().getMcuHistory(staff, 'PAT-000104');
 
 		expect(data[0]?.workStatus).toBe('TEMPORARY_UNFIT');
 		expect(data[0]?.workStatusAfterFollowUp).toBe('FIT');
 	});
 
 	it('error 500 menjadi ExternalServiceError', async () => {
-		await expect(client().getMcuHistory(doctor, MOCK_PATIENT_SERVER_ERROR)).rejects.toBeInstanceOf(
+		await expect(client().getMcuHistory(staff, MOCK_PATIENT_SERVER_ERROR)).rejects.toBeInstanceOf(
 			ExternalServiceError
 		);
 	});
@@ -178,7 +175,7 @@ describe('daftar karyawan', () => {
 describe('KT-05 dan AC-IHC-03: hanya field whitelist', () => {
 	it('tipe internal tidak memuat field di luar kontrak', async () => {
 		const { data: page } = await client().listEmployees(pic, { search: 'BUDI' });
-		const { data: history } = await client().getMcuHistory(doctor, 'PAT-000101');
+		const { data: history } = await client().getMcuHistory(staff, 'PAT-000101');
 		const [employee] = page.items;
 
 		expect(Object.keys(employee ?? {}).sort()).toEqual(EMPLOYEE_KEYS);
@@ -194,7 +191,7 @@ describe('KT-05 dan AC-IHC-03: hanya field whitelist', () => {
 			return Response.json(body);
 		};
 
-		const { data } = await client({ fetch: leakyFetch }).getMcuHistory(doctor, 'PAT-000101');
+		const { data } = await client({ fetch: leakyFetch }).getMcuHistory(staff, 'PAT-000101');
 
 		expect(JSON.stringify(data)).not.toContain('nilai_lab');
 	});
@@ -203,7 +200,7 @@ describe('KT-05 dan AC-IHC-03: hanya field whitelist', () => {
 		const brokenFetch: typeof fetch = () => Promise.resolve(Response.json({ patient_id: 'X' }));
 
 		await expect(
-			client({ fetch: brokenFetch }).getMcuHistory(doctor, 'PAT-000101')
+			client({ fetch: brokenFetch }).getMcuHistory(staff, 'PAT-000101')
 		).rejects.toBeInstanceOf(ExternalServiceError);
 	});
 
@@ -211,7 +208,7 @@ describe('KT-05 dan AC-IHC-03: hanya field whitelist', () => {
 		const failingFetch: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
 
 		await expect(
-			client({ fetch: failingFetch }).getMcuHistory(doctor, 'PAT-000101')
+			client({ fetch: failingFetch }).getMcuHistory(staff, 'PAT-000101')
 		).rejects.toBeInstanceOf(ExternalServiceError);
 	});
 });

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { login, openUser } from './session.ts';
 
-const USER_SATU = 'perawat.satu@ihc.test';
-const USER_DUA = 'perawat.dua@ihc.test';
+const USER_SATU = 'klinik.satu@ihc.test';
+const USER_DUA = 'klinik.dua@ihc.test';
 
 let userSatuPath = '';
 let userDuaPath = '';
@@ -35,7 +35,7 @@ test('URL langsung ke pengguna perusahaan lain memberi 404 (AC-28, AC-35)', asyn
 });
 
 test('scope dari role lain milik user yang sama tidak dihitung (D-40)', async ({ page }) => {
-	// dokter.ganda: Dokter di perusahaan Satu, Admin IHC di perusahaan Dua.
+	// dokter.ganda: Dokter/Perawat di perusahaan Satu, Admin IHC di perusahaan Dua.
 	await login(page, 'dokter.ganda@ihc.test');
 
 	const own = await page.goto(userDuaPath);

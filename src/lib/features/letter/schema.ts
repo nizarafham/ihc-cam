@@ -4,12 +4,16 @@ import { LETTER_TYPE } from './constants.ts';
 
 const requiredText = (error: string) => z.string().trim().min(1, { error }).max(2000);
 
+// Akun dipakai bersama (D-69), jadi nama dokter di surat diketik.
+const doctorName = z.string().trim().min(1, { error: 'Nama dokter wajib diisi.' }).max(255);
+
 // Surat sakit tidak memuat diagnosis, karena dibaca perusahaan (D-66).
 export const sickLeaveSchema = z
 	.object({
 		restFrom: isoDate,
 		restUntil: isoDate,
-		note: z.string().trim().max(500).default('')
+		note: z.string().trim().max(500).default(''),
+		doctorName
 	})
 	.refine((value) => value.restUntil >= value.restFrom, {
 		path: ['restUntil'],
@@ -21,7 +25,8 @@ export const referralSchema = z.object({
 	reason: requiredText('Alasan rujukan wajib diisi.'),
 	history: requiredText('Riwayat wajib diisi.'),
 	findings: requiredText('Hasil pemeriksaan wajib diisi.'),
-	treatment: z.string().trim().max(2000).default('')
+	treatment: z.string().trim().max(2000).default(''),
+	doctorName
 });
 
 export const voidLetterSchema = z.object({

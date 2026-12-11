@@ -236,8 +236,8 @@ function mcuHistory(acting: Acting, patientId: string): Response {
 		return errorResponse(500, ERROR_CODE.SERVER_ERROR, 'Terjadi kesalahan');
 	}
 
-	// PERAWAT_IHC disamakan dengan PIC selama D-10 masih PROPOSED. DOKTER_IHC melihat semua PT (D-39).
-	const seesAllCompanies = acting.role === CONTRACT_ROLE.DOKTER_IHC;
+	// Hanya PIC yang dibatasi ke perusahaannya sendiri (D-09, D-10, D-39).
+	const seesAllCompanies = acting.role !== CONTRACT_ROLE.PIC;
 	const riwayat = releasedEncounters(patient)
 		.filter((item) => seesAllCompanies || isAtCompany(item, acting.companyId))
 		.sort((a, b) => b.tanggal_mcu.localeCompare(a.tanggal_mcu))

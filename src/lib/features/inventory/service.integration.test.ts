@@ -140,7 +140,7 @@ describe('getLowStock (D-54)', () => {
 describe('akses lokasi', () => {
 	it('menjawab 404 untuk stok klinik di luar scope (ERR-17)', async () => {
 		await withRollback(async (tx) => {
-			const nurse = await actorWith(tx, ROLE.NURSE, 'TEST-SATU');
+			const nurse = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-SATU');
 			await insertTestClinic(tx, 'TEST-SATU');
 			const other = await insertTestClinic(tx, 'TEST-DUA');
 

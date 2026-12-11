@@ -66,7 +66,7 @@ export const REFERENCE_LABEL: Record<ReferenceType, string> = {
 export const STOCK_MANAGER_ROLES: readonly Role[] = [ROLE.CAM_PHARMACIST];
 
 // Role klinik melihat stok klinik dalam scope-nya.
-export const CLINIC_STOCK_ROLES: readonly Role[] = [ROLE.NURSE, ROLE.DOCTOR];
+export const CLINIC_STOCK_ROLES: readonly Role[] = [ROLE.CLINIC_STAFF];
 
 export const STOCK_VIEWER_ROLES: readonly Role[] = [...STOCK_MANAGER_ROLES, ...CLINIC_STOCK_ROLES];
 

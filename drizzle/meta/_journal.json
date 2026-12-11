@@ -43,6 +43,13 @@
       "when": 1796975877475,
       "tag": "0005_indeks_tanggal",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1796984214063,
+      "tag": "0006_gabung_dokter_perawat",
+      "breakpoints": true
     }
   ]
 }

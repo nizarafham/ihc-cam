@@ -4,7 +4,7 @@ import { accessSchema } from './schema.ts';
 
 describe('accessSchema', () => {
 	it('role berscope perusahaan wajib memilih perusahaan', () => {
-		const result = accessSchema.safeParse({ role: ROLE.NURSE, companyId: '' });
+		const result = accessSchema.safeParse({ role: ROLE.CLINIC_STAFF, companyId: '' });
 
 		expect(result.success).toBe(false);
 	});

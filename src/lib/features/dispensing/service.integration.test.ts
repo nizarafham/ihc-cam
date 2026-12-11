@@ -49,7 +49,7 @@ const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Selesai', dueOn: '' 
 // Klinik punya batch LAMA 5 dan BARU 20, dan satu kunjungan yang sedang ditangani perawat.
 async function setup(tx: Tx, companyId = 'CMP-DSP') {
 	const clinic = await insertTestClinic(tx, companyId);
-	const nurse = await insertTestActor(tx, ROLE.NURSE, companyId);
+	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
 	const item = await insertTestItem(tx, { requiresBatch: true, conversions: [10] });
 	const batchOf = (batchNumber: string, expiresOn: string) => ({
 		item: { id: item.itemId, requiresBatch: true },
@@ -286,7 +286,7 @@ describe('pembatalan pemberian obat (AC-INV-05)', () => {
 	it('perawat klinik lain mendapat 404', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
-			const outsider = await insertTestActor(tx, ROLE.NURSE, 'CMP-LAIN');
+			const outsider = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-LAIN');
 			await expect(give({ ...s, nurse: outsider }, 1)).rejects.toThrow(NotFoundError);
 		});
 	});
@@ -333,7 +333,7 @@ describe('konkurensi', () => {
 async function setupCommitted(tx: Tx) {
 	const companyId = 'CMP-DSP-KONKUREN';
 	const clinic = await insertTestClinic(tx, companyId);
-	const nurse = await insertTestActor(tx, ROLE.NURSE, companyId);
+	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
 	const item = await insertTestItem(tx);
 	const [batch] = await resolveBatches(tx, [
 		{ item: { id: item.itemId, requiresBatch: false }, batchNumber: '', expiresOn: null }

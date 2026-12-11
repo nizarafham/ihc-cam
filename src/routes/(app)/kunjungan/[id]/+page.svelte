@@ -98,7 +98,7 @@
 			</PageHeader>
 			<p class="text-sm text-muted-foreground">
 				Kunjungan #{encounter.id}, datang {formatDateTime(encounter.checkedInAt)}, diterima
-				{encounter.starterName}{encounter.doctorName ? `, dokter ${encounter.doctorName}` : ''}
+				{encounter.starterName}{encounter.doctorName ? `, diperiksa ${encounter.doctorName}` : ''}
 			</p>
 			<EncounterActions
 				status={encounter.status}

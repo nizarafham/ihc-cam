@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { confirm, login, notice, open } from './session.ts';
 
 const PHARMACIST = 'farmasi.cam@ihc.test';
-const NURSE_SATU = 'perawat.satu@ihc.test';
+const CLINIC_STAFF = 'klinik.satu@ihc.test';
 const ITEM = { code: 'BHP-001', name: 'Kasa steril' };
 
 // Test berikutnya memakai permintaan dan penerimaan yang dibuat test pertama.
@@ -11,7 +11,7 @@ test.describe.configure({ mode: 'serial' });
 let receiptPath = '';
 let requestPath = '';
 
-// Lokasi pertama yang terlihat: gudang CAM untuk Farmasi CAM, klinik sendiri untuk perawat.
+// Lokasi pertama yang terlihat: gudang CAM untuk Farmasi CAM, klinik sendiri untuk Dokter/Perawat.
 async function readStock(page: Page, code: string): Promise<number> {
 	await page.goto(`/stok?cari=${code}`);
 	await expect(page.getByRole('heading', { name: 'Stok', exact: true })).toBeVisible();
@@ -33,7 +33,7 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	const pharmacist = await browser.newPage();
 	const nurse = await browser.newPage();
 	await login(pharmacist, PHARMACIST);
-	await login(nurse, NURSE_SATU);
+	await login(nurse, CLINIC_STAFF);
 	const warehouseBefore = await readStock(pharmacist, ITEM.code);
 	const clinicBefore = await readStock(nurse, ITEM.code);
 
@@ -115,15 +115,15 @@ test('Purchasing melihat penerimaan dan surat jalan tanpa tombol aksi (D-49, D-5
 	await expect(page.getByText(/Rp/)).toHaveCount(0);
 });
 
-test('Dokter IHC ditolak di stok awal dan penyesuaian (AC-INV-08)', async ({ page }) => {
-	await login(page, 'dokter.satu@ihc.test');
+test('Dokter/Perawat ditolak di stok awal dan penyesuaian (AC-INV-08)', async ({ page }) => {
+	await login(page, CLINIC_STAFF);
 
 	const response = await page.goto('/stok/penyesuaian');
 	expect(response?.status()).toBe(403);
 });
 
-test('perawat klinik lain mendapat 404 untuk permintaan klinik Satu (ERR-17)', async ({ page }) => {
-	await login(page, 'perawat.dua@ihc.test');
+test('klinik lain mendapat 404 untuk permintaan klinik Satu (ERR-17)', async ({ page }) => {
+	await login(page, 'klinik.dua@ihc.test');
 
 	const response = await page.goto(requestPath);
 	expect(response?.status()).toBe(404);

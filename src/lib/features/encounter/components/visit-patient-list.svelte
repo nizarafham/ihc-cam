@@ -4,18 +4,9 @@
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
 	import { formatCalendarDate } from '#lib/format.ts';
+	import type { VisitPatient } from '../visit-patient.ts';
 
-	type Patient = {
-		id: number;
-		name: string;
-		employeeNumber: string | null;
-		birthDate: string;
-		department: string | null;
-		clinicName: string;
-		followUp?: { id: number; dueOn: string } | null;
-	};
-
-	let { patients }: { patients: Patient[] } = $props();
+	let { patients }: { patients: VisitPatient[] } = $props();
 
 	const startAction = `${resolve('/(app)/kunjungan/baru')}?/mulai`;
 </script>

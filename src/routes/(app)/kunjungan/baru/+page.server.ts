@@ -3,29 +3,17 @@ import { superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { listCompanyOptions } from '#lib/features/account/service.server.ts';
 import { startVisitSchema } from '#lib/features/encounter/schema.ts';
-import {
-	registerAndStartVisit,
-	searchPatientsForVisit,
-	startVisit
-} from '#lib/features/encounter/service.server.ts';
+import { registerAndStartVisit, startVisit } from '#lib/features/encounter/service.server.ts';
 import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
-import {
-	patientSchema,
-	patientSearchQuerySchema,
-	type PatientInput
-} from '#lib/features/patient/schema.ts';
+import { patientSchema, type PatientInput } from '#lib/features/patient/schema.ts';
 import { DuplicatePatientError } from '#lib/features/patient/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
 import { formFailure, noticeFailure } from '#lib/server/form-failure.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const actor = requireRole(locals, CLINICAL_ROLES);
-	const query = patientSearchQuerySchema.parse(Object.fromEntries(url.searchParams));
-	const [patients, companies] = await Promise.all([
-		searchPatientsForVisit(actor, query.cari),
-		listCompanyOptions(actor)
-	]);
+	const companies = await listCompanyOptions(actor);
 	const onlyCompany = companies.length === 1 ? companies[0] : undefined;
 	const form = await superValidate(
 		// Jenis kelamin sengaja kosong supaya petugas memilih sendiri.
@@ -33,7 +21,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		zod4(patientSchema),
 		{ errors: false }
 	);
-	return { patients, companies, search: query.cari, form };
+	return { companies, form };
 };
 
 export const actions: Actions = {

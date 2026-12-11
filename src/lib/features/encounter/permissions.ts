@@ -1,4 +1,5 @@
-import { ROLE, type Role } from '#lib/features/account/constants.ts';
+import type { Role } from '#lib/features/account/constants.ts';
+import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 import {
 	ACTIVE_STATUSES,
 	canTransition,
@@ -16,36 +17,33 @@ export type EncounterPermissions = ReturnType<typeof encounterPermissions>;
 // Satu sumber untuk tombol di layar dan penjaga di server.
 export function encounterPermissions(encounter: EncounterState, person: EncounterPerson) {
 	const { status, doctorId } = encounter;
-	const isDoctor = person.roles.includes(ROLE.DOCTOR);
-	const isNurse = person.roles.includes(ROLE.NURSE);
-	const isClinical = isDoctor || isNurse;
+	const isClinical = CLINICAL_ROLES.some((role) => person.roles.includes(role));
 	const isActive = ACTIVE_STATUSES.includes(status);
-	const can = (to: EncounterStatus) => canTransition(status, to, person.roles);
+	const can = (to: EncounterStatus) => isClinical && canTransition(status, to);
 
 	const isWithDoctor = status === ENCOUNTER_STATUS.WITH_DOCTOR;
-	const isExaminingDoctor = isDoctor && doctorId === person.userId;
-	const canExamine = isWithDoctor && isExaminingDoctor;
-	// Setelah dokter mulai memeriksa, hanya dokter itu yang menyelesaikan (D-67).
-	const ownsExam = isWithDoctor ? isExaminingDoctor : doctorId === null;
+	const isExaminer = isClinical && doctorId === person.userId;
+	const canExamine = isWithDoctor && isExaminer;
 
 	return {
 		canEditAssessment:
-			(status === ENCOUNTER_STATUS.IN_NURSING && isClinical) ||
-			(status === ENCOUNTER_STATUS.WAITING_DOCTOR && isDoctor) ||
-			canExamine,
+			canExamine ||
+			(isClinical &&
+				(status === ENCOUNTER_STATUS.IN_NURSING || status === ENCOUNTER_STATUS.WAITING_DOCTOR)),
 		canExamine,
 		canSendToDoctor: can(ENCOUNTER_STATUS.WAITING_DOCTOR),
 		canStartExam: !isWithDoctor && can(ENCOUNTER_STATUS.WITH_DOCTOR),
-		canTakeOver: isWithDoctor && !isExaminingDoctor && can(ENCOUNTER_STATUS.WITH_DOCTOR),
+		canTakeOver: isWithDoctor && !isExaminer && can(ENCOUNTER_STATUS.WITH_DOCTOR),
 		canReturnToNursing:
 			can(ENCOUNTER_STATUS.IN_NURSING) && (status !== ENCOUNTER_STATUS.WITH_DOCTOR || canExamine),
 		canObserve: canExamine && can(ENCOUNTER_STATUS.OBSERVATION),
-		canFinish: can(ENCOUNTER_STATUS.FINISHED) && ownsExam,
+		// Setelah pemeriksaan dimulai, hanya akun pemeriksa yang menyelesaikan (D-67, D-69).
+		canFinish: can(ENCOUNTER_STATUS.FINISHED) && (doctorId === null || isExaminer),
 		// Batal berarti pasien pergi sebelum diperiksa (D-61).
 		canCancel: can(ENCOUNTER_STATUS.CANCELLED) && doctorId === null,
 		// Catatan perkembangan, obat, dan tanda kecelakaan kerja.
 		canCare: isActive && isClinical,
 		canAddendum: status === ENCOUNTER_STATUS.FINISHED && isClinical,
-		canIssueLetter: isExaminingDoctor && (isActive || status === ENCOUNTER_STATUS.FINISHED)
+		canIssueLetter: isExaminer && (isActive || status === ENCOUNTER_STATUS.FINISHED)
 	};
 }

@@ -12,12 +12,12 @@ const birthDate = isoDate.refine(
 // Biodata yang disimpan IHC (D-59). NIK boleh kosong untuk tamu dan kontraktor.
 export const patientUpdateSchema = z.object({
 	employeeNumber: z.string().trim().max(64).default(''),
-	name: z.string().trim().min(1, { error: 'Nama wajib diisi.' }).max(255),
+	name: z.string().trim().toUpperCase().min(1, { error: 'Nama wajib diisi.' }).max(255),
 	birthDate,
 	sex: z.enum([SEX.MALE, SEX.FEMALE], { error: 'Pilih jenis kelamin.' }),
 	department: z.string().trim().max(255).default(''),
 	email: z
-		.union([z.literal(''), z.email({ error: 'Email tidak valid.' }).max(255)], {
+		.union([z.literal(''), z.email({ error: 'Email tidak valid.' }).max(255).toLowerCase()], {
 			error: 'Email tidak valid.'
 		})
 		.default('')

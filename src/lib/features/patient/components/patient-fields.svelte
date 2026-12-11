@@ -32,7 +32,12 @@
 		<Form.Control>
 			{#snippet children({ props })}
 				<Form.Label>Nama</Form.Label>
-				<Input {...props} bind:value={$formData.name} />
+				<Input
+					{...props}
+					bind:value={
+						() => $formData.name, (value: string) => ($formData.name = value.toUpperCase())
+					}
+				/>
 			{/snippet}
 		</Form.Control>
 		<Form.FieldErrors />
@@ -82,7 +87,16 @@
 		<Form.Control>
 			{#snippet children({ props })}
 				<Form.Label>Email</Form.Label>
-				<Input {...props} type="email" bind:value={$formData.email} />
+				<!-- type="email" menyembunyikan spasi di ujung dari kode, jadi spasinya tidak bisa dihapus. -->
+				<Input
+					{...props}
+					inputmode="email"
+					autocapitalize="none"
+					bind:value={
+						() => $formData.email,
+						(value: string) => ($formData.email = value.replace(/\s/g, '').toLowerCase())
+					}
+				/>
 			{/snippet}
 		</Form.Control>
 		<Form.FieldErrors />

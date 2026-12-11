@@ -18,7 +18,7 @@ describe('audit log', () => {
 				entityId: 'user-1',
 				companyId: 'CMP-A',
 				before: null,
-				after: { role: 'NURSE' },
+				after: { role: 'CLINIC_STAFF' },
 				requestId
 			});
 
@@ -28,7 +28,7 @@ describe('audit log', () => {
 				action: 'ACCESS_GRANTED',
 				entityId: 'user-1',
 				companyId: 'CMP-A',
-				after: { role: 'NURSE' }
+				after: { role: 'CLINIC_STAFF' }
 			});
 			expect(Math.abs((row?.createdAt.getTime() ?? 0) - before)).toBeLessThan(60_000);
 		});
