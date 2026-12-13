@@ -1,8 +1,9 @@
 import { date, index, mysqlTable, uniqueIndex, varchar } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
-import { createdAt, primaryId, userId } from './columns.ts';
+import { createdAt, foreignId, primaryId, userId } from './columns.ts';
 
-// Data pasien milik IHC, satu baris per orang per perusahaan (D-59). Tidak merujuk pasien medicalcitra.
+// Data pasien milik IHC, satu baris per orang (D-59, D-70). Tidak merujuk pasien medicalcitra.
+// company_id, employee_number, dan department adalah pekerjaan saat ini; berubah saat pindah perusahaan.
 // employee_number adalah NIK dari perusahaan; boleh NULL untuk tamu dan kontraktor.
 export const patients = mysqlTable(
 	'patients',
@@ -23,6 +24,33 @@ export const patients = mysqlTable(
 	(table) => [
 		uniqueIndex('patients_company_employee_uq').on(table.companyId, table.employeeNumber),
 		index('patients_company_name_idx').on(table.companyId, table.name),
+		// Mencari orang yang sama di perusahaan lain saat pendaftaran (D-70).
+		index('patients_name_birth_date_idx').on(table.name, table.birthDate),
 		index('patients_created_by_idx').on(table.createdBy)
+	]
+);
+
+// Append-only: setiap pindah perusahaan beserta pekerjaan lama dan baru (D-70).
+export const patientTransfers = mysqlTable(
+	'patient_transfers',
+	{
+		id: primaryId(),
+		patientId: foreignId()
+			.notNull()
+			.references(() => patients.id),
+		fromCompanyId: varchar({ length: 64 }).notNull(),
+		fromEmployeeNumber: varchar({ length: 64 }),
+		fromDepartment: varchar({ length: 255 }),
+		toCompanyId: varchar({ length: 64 }).notNull(),
+		toEmployeeNumber: varchar({ length: 64 }),
+		toDepartment: varchar({ length: 255 }),
+		transferredBy: userId()
+			.notNull()
+			.references(() => user.id),
+		transferredAt: createdAt()
+	},
+	(table) => [
+		index('patient_transfers_patient_idx').on(table.patientId),
+		index('patient_transfers_transferred_by_idx').on(table.transferredBy)
 	]
 );

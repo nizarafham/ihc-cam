@@ -11,6 +11,7 @@ import { patientSchema } from '#lib/features/patient/schema.ts';
 import {
 	DuplicatePatientError,
 	getPatient,
+	listPatientTransfers,
 	updatePatient
 } from '#lib/features/patient/service.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
@@ -37,7 +38,8 @@ import {
 	listVisitHistory,
 	registerAndStartVisit,
 	searchPatientsForVisit,
-	startVisit
+	startVisit,
+	transferAndStartVisit
 } from './service.server.ts';
 import { finishEncounter, moveEncounter } from './status.server.ts';
 
@@ -79,11 +81,11 @@ const SOAP = soapSchema.parse({
 
 const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Boleh kembali bekerja', dueOn: '' };
 
-async function setup(tx: Tx, companyId = 'CMP-ENC') {
+async function setup(tx: Tx, companyId = 'CMP-ENC', patient: Record<string, unknown> = {}) {
 	await insertTestClinic(tx, companyId);
 	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
 	const doctor = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
-	const encounterId = await registerAndStartVisit(nurse, patientInput(companyId), context);
+	const encounterId = await registerAndStartVisit(nurse, patientInput(companyId, patient), context);
 	return { companyId, nurse, doctor, encounterId };
 }
 
@@ -416,7 +418,7 @@ describe('data pasien (D-59)', () => {
 	it('NIK yang sama di perusahaan lain boleh, dan NIK kosong boleh lebih dari satu', async () => {
 		await withRollback(async (tx) => {
 			await setup(tx);
-			const other = await setup(tx, 'CMP-ENC2');
+			const other = await setup(tx, 'CMP-ENC2', { name: 'PASIEN LAIN' });
 			const guest = (name: string) => patientInput('CMP-ENC2', { employeeNumber: '', name });
 			await registerAndStartVisit(other.nurse, guest('TAMU SATU'), context);
 			await registerAndStartVisit(other.nurse, guest('TAMU DUA'), context);
@@ -443,6 +445,85 @@ describe('data pasien (D-59)', () => {
 				after: { department: 'Gudang' }
 			});
 			expect((await detail(s.nurse, s.encounterId)).encounter.department).toBe('Produksi');
+		});
+	});
+});
+
+describe('pasien pindah perusahaan (D-70)', () => {
+	const NEW_COMPANY = 'CMP-BARU';
+	const moved = () => patientInput(NEW_COMPANY, { employeeNumber: 'EMP-B1', department: 'Gudang' });
+
+	async function setupMove(tx: Tx) {
+		const s = await setup(tx);
+		await insertTestClinic(tx, NEW_COMPANY);
+		const newNurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, NEW_COMPANY);
+		const { encounter } = await detail(s.nurse, s.encounterId);
+		return { ...s, newNurse, patientId: encounter.patientId };
+	}
+
+	it('orang yang sama ditawarkan pindah; riwayat tetap satu dan klinik lama tidak lagi membukanya', async () => {
+		await withRollback(async (tx) => {
+			const s = await setupMove(tx);
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+
+			const offer: unknown = await registerAndStartVisit(s.newNurse, moved(), context).catch(
+				(cause: unknown) => cause
+			);
+			expect(offer).toBeInstanceOf(DuplicatePatientError);
+			expect(offer).toMatchObject({
+				canConfirm: true,
+				patients: [],
+				others: [{ id: s.patientId, name: 'PASIEN TEST', companyName: 'PT CMP-ENC' }]
+			});
+
+			const newId = await transferAndStartVisit(s.newNurse, s.patientId, moved(), context);
+			expect((await listPatientVisits(s.newNurse, s.patientId, TEST_LIST)).total).toBe(2);
+			const old = await detail(s.newNurse, s.encounterId);
+			expect(old.encounter.employeeNumber).toBe('EMP-T1');
+			expect(Object.values(old.permissions).some(Boolean)).toBe(false);
+			expect((await detail(s.newNurse, newId)).encounter.employeeNumber).toBe('EMP-B1');
+			await expect(
+				addAddendum(s.newNurse, s.encounterId, { text: 'x', reason: 'y' }, context)
+			).rejects.toThrow(NotFoundError);
+			expect(await listPatientTransfers(s.newNurse, s.patientId)).toMatchObject([
+				{ fromCompanyName: 'PT CMP-ENC', toCompanyName: `PT ${NEW_COMPANY}` }
+			]);
+
+			await expect(getPatient(s.nurse, s.patientId, context)).rejects.toThrow(NotFoundError);
+			expect((await detail(s.nurse, s.encounterId)).encounter.employeeNumber).toBe('EMP-T1');
+			await expect(detail(s.nurse, newId)).rejects.toThrow(NotFoundError);
+		});
+	});
+
+	it('ditolak jika kunjungan di klinik lama masih berjalan atau identitasnya berbeda', async () => {
+		await withRollback(async (tx) => {
+			const s = await setupMove(tx);
+			await expect(
+				transferAndStartVisit(s.newNurse, s.patientId, moved(), context)
+			).rejects.toThrow(/klinik sebelumnya/);
+			expect((await getPatient(s.nurse, s.patientId, context)).companyId).toBe('CMP-ENC');
+
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+			const stranger = patientInput(NEW_COMPANY, { birthDate: '1990-01-16' });
+			await expect(
+				transferAndStartVisit(s.newNurse, s.patientId, stranger, context)
+			).rejects.toThrow(NotFoundError);
+		});
+	});
+
+	it('jadwal kontrol di klinik lama ditutup saat pasien pindah', async () => {
+		await withRollback(async (tx) => {
+			const s = await setupMove(tx);
+			const dueOn = addDays(todayInJakarta(), 7);
+			const control = { ...FINISH, outcome: OUTCOME.CONTROL, dueOn };
+			await finishEncounter(s.nurse, s.encounterId, control, context);
+
+			await transferAndStartVisit(s.newNurse, s.patientId, moved(), context);
+			const rows = await tx
+				.select({ status: followUpRecords.status, reason: followUpRecords.closeReason })
+				.from(followUpRecords)
+				.where(eq(followUpRecords.encounterId, s.encounterId));
+			expect(rows).toEqual([{ status: 'CANCELLED', reason: 'Pasien pindah perusahaan.' }]);
 		});
 	});
 });

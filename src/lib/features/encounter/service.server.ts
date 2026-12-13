@@ -4,7 +4,9 @@ import type { PatientInput } from '#lib/features/patient/schema.ts';
 import {
 	lockPatient,
 	registerPatient,
+	requirePatient,
 	searchPatients,
+	transferPatient,
 	type Patient
 } from '#lib/features/patient/service.server.ts';
 import { auditActor, type RequestContext } from '#lib/server/audit.ts';
@@ -24,7 +26,7 @@ import {
 	FOLLOW_UP_STATUS
 } from './constants.ts';
 import { visitDurations } from './durations.ts';
-import { completeFollowUp } from './follow-up.server.ts';
+import { cancelFollowUpsOnTransfer, completeFollowUp } from './follow-up.server.ts';
 import * as repository from './repository.server.ts';
 import type { VisitHistoryFilter } from './repository.server.ts';
 
@@ -54,6 +56,7 @@ async function startFor(
 		patientId: patient.id,
 		clinicId: patient.clinicId,
 		companyId: patient.companyId,
+		employeeNumber: patient.employeeNumber,
 		department: patient.department,
 		status: ENCOUNTER_STATUS.IN_NURSING,
 		checkedInBy: actor.userId,
@@ -102,6 +105,27 @@ export async function registerAndStartVisit(
 	});
 }
 
+// Pasien dari perusahaan lain dipindahkan ke perusahaan di form, lalu kunjungannya dimulai (D-70).
+// Kunjungan di klinik lama harus sudah selesai, supaya tidak ada kunjungan yang tidak bisa dibuka siapa pun.
+export async function transferAndStartVisit(
+	actor: Actor,
+	patientId: number,
+	input: PatientInput,
+	context: RequestContext
+): Promise<number> {
+	return db.transaction(async (tx) => {
+		const patient = await transferPatient(tx, actor, patientId, input, context);
+		const activeId = await repository.findEncounterIdOfPatient(tx, patientId, ACTIVE_STATUSES);
+		if (activeId) {
+			throw new ConflictError(
+				`${patient.name} masih punya kunjungan yang berjalan di klinik sebelumnya. Minta klinik itu menyelesaikannya dulu.`
+			);
+		}
+		await cancelFollowUpsOnTransfer(tx, actor, patientId, context);
+		return startFor(tx, actor, patient, context);
+	});
+}
+
 // Hasil pencarian pasien beserta jadwal kontrolnya yang masih terbuka.
 export async function searchPatientsForVisit(actor: Actor, search: string) {
 	const patients = await searchPatients(actor, search);
@@ -137,15 +161,16 @@ export async function listVisitHistory(
 	);
 }
 
-// Semua kunjungan satu pasien, termasuk yang masih berjalan.
+// Semua kunjungan satu pasien, termasuk yang masih berjalan dan yang di perusahaan sebelumnya (D-70).
 export async function listPatientVisits(
 	actor: Actor,
 	patientId: number,
 	{ range, paging }: ListQuery
 ) {
+	await requirePatient(db, actor, patientId);
 	return pageOfHistory(
 		{
-			...companyScope(actor),
+			companyIds: null,
 			statuses: [...ACTIVE_STATUSES, ...ENDED_STATUSES],
 			patientId,
 			search: '',

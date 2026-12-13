@@ -1,5 +1,5 @@
 import { companyFilterOf, grantCoversCompany } from '#lib/features/account/grants.ts';
-import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
+import { auditActor, recordAudit, recordAudits, type RequestContext } from '#lib/server/audit.ts';
 import { listWindow, type ListQuery } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
@@ -90,4 +90,37 @@ export async function cancelFollowUp(
 			reason
 		});
 	});
+}
+
+const TRANSFER_REASON = 'Pasien pindah perusahaan.';
+
+// Klinik lama tidak bisa lagi membuka pasien yang pindah, jadi jadwal kontrolnya ditutup (D-70).
+export async function cancelFollowUpsOnTransfer(
+	tx: Tx,
+	actor: Actor,
+	patientId: number,
+	context: RequestContext
+): Promise<void> {
+	const from = FOLLOW_UP_STATUS.SCHEDULED;
+	const to = FOLLOW_UP_STATUS.CANCELLED;
+	if (!FOLLOW_UP_TRANSITIONS[from].includes(to)) throw new Error('Peta transisi jadwal berubah');
+	const followUps = await repository.listFollowUpsOfPatients(tx, [patientId], from);
+	await repository.updateFollowUpsIf(
+		tx,
+		followUps.map((followUp) => followUp.id),
+		from,
+		{ status: to, closedBy: actor.userId, closedAt: new Date(), closeReason: TRANSFER_REASON }
+	);
+	await recordAudits(
+		tx,
+		followUps.map((followUp) => ({
+			...auditActor(actor, context),
+			action: AUDIT_ACTION.FOLLOW_UP_CANCELLED,
+			entityType: AUDIT_ENTITY.FOLLOW_UP,
+			entityId: String(followUp.id),
+			companyId: followUp.companyId,
+			patientId: String(patientId),
+			reason: TRANSFER_REASON
+		}))
+	);
 }

@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLE } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
@@ -7,16 +8,19 @@ import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
+import { companyItemPrices } from '#lib/server/db/schema/index.ts';
 import {
+	insertTestClinic,
 	insertTestItem,
 	insertTestUnit,
 	insertTestUser,
 	TEST_LIST
 } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
-import { ValidationError } from '#lib/server/errors.ts';
+import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import type { ItemType } from './constants.ts';
 import type { ItemInput } from './schema.ts';
+import { findCompanyPrices, listItemPrices, setItemPrice } from './price.server.ts';
 import { addItemUnit, getItem, listItems, updateItem } from './service.server.ts';
 
 vi.mock('#lib/server/db/index.ts', async () => {
@@ -134,6 +138,42 @@ describe('listItems', () => {
 
 			expect((await listItems(query)).total).toBeGreaterThanOrEqual(50);
 			expect(many).toBe(single);
+		});
+	});
+});
+
+describe('harga per perusahaan (D-72)', () => {
+	it('harga baru tidak menimpa yang lama, dan tiap perusahaan punya harganya sendiri', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId } = await insertTestItem(tx);
+			await Promise.all([insertTestClinic(tx, 'CMP-HRG-A'), insertTestClinic(tx, 'CMP-HRG-B')]);
+			const set = (companyId: string, unitPrice: number) =>
+				setItemPrice(actor, itemId, { companyId, unitPrice }, context);
+
+			await set('CMP-HRG-A', 5000);
+			await set('CMP-HRG-B', 8000);
+			await set('CMP-HRG-A', 5500.5);
+			await set('CMP-HRG-A', 5500.5);
+
+			const prices = await listItemPrices(actor, itemId);
+			expect(
+				prices
+					.filter((price) => price.companyId.startsWith('CMP-HRG'))
+					.map(({ companyId, unitPriceCents }) => ({ companyId, unitPriceCents }))
+			).toEqual([
+				{ companyId: 'CMP-HRG-A', unitPriceCents: 550_050 },
+				{ companyId: 'CMP-HRG-B', unitPriceCents: 800_000 }
+			]);
+			expect(await findCompanyPrices(tx, 'CMP-HRG-A', [itemId])).toEqual(
+				new Map([[itemId, '5500.50']])
+			);
+			const history = await tx
+				.select({ unitPrice: companyItemPrices.unitPrice })
+				.from(companyItemPrices)
+				.where(eq(companyItemPrices.itemId, itemId));
+			expect(history).toHaveLength(3);
+			await expect(set('CMP-TIDAK-ADA', 1000)).rejects.toThrow(NotFoundError);
 		});
 	});
 });

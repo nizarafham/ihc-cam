@@ -31,7 +31,7 @@ export type ContractRole = (typeof CONTRACT_ROLE)[keyof typeof CONTRACT_ROLE];
 
 export const CONTRACT_ROLE_OF: Record<ActingRole, ContractRole> = {
 	[ROLE.PIC]: CONTRACT_ROLE.PIC,
-	// Satu akun untuk dokter dan perawat, dan keduanya melihat MCU dari PT sebelumnya (D-10, D-69).
+	// Dokter dan perawat memakai role yang sama, dan keduanya melihat MCU dari PT sebelumnya (D-10, D-69).
 	[ROLE.CLINIC_STAFF]: CONTRACT_ROLE.DOKTER_IHC
 };
 

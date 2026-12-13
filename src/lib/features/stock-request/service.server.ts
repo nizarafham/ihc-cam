@@ -1,6 +1,7 @@
 import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { grantCoversCompany, grantsForRoles } from '#lib/features/account/grants.ts';
 import { resolveUnitLines } from '#lib/features/catalog/lookup.server.ts';
+import { findCompanyPrices } from '#lib/features/catalog/price.server.ts';
 import {
 	LEDGER_TXN_TYPE,
 	LOCATION_KIND,
@@ -15,6 +16,7 @@ import {
 import { listLocations } from '#lib/features/inventory/service.server.ts';
 import { listBatchesByIds, listBatchStock } from '#lib/features/inventory/stock.server.ts';
 import { todayInJakarta } from '#lib/dates.ts';
+import { toCents } from '#lib/money.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
 import { listWindow, type ListQuery } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
@@ -149,11 +151,17 @@ export async function getRequest(actor: Actor, requestId: number) {
 	]);
 	const status = request.status as StockRequestStatus;
 	const isReviewer = hasAnyRole(actor, REVIEWER_ROLES);
+	// Harga hanya milik perusahaan klinik ini, jadi aman dilihat klinik itu sendiri (D-72).
+	const pricedShipments = shipments.map((shipment) => {
+		const unitPriceCents = shipment.unitPrice === null ? null : toCents(shipment.unitPrice);
+		const valueCents = unitPriceCents === null ? null : unitPriceCents * shipment.qtyShippedBase;
+		return { ...shipment, unitPriceCents, valueCents };
+	});
 	return {
 		request,
 		items: items.map((item) => ({
 			...item,
-			shipments: shipments.filter((shipment) => shipment.requestItemId === item.id)
+			shipments: pricedShipments.filter((shipment) => shipment.requestItemId === item.id)
 		})),
 		permissions: {
 			canReview: isReviewer && status === STOCK_REQUEST_STATUS.SUBMITTED,
@@ -351,6 +359,30 @@ async function validateShipLines(
 	return lines;
 }
 
+// Setiap item yang dikirim harus sudah punya harga untuk perusahaan klinik tujuan (D-72).
+async function requireShipPrices(
+	tx: Tx,
+	request: RequestRow,
+	items: { itemId: number; itemName: string }[],
+	lines: { itemId: number }[]
+): Promise<Map<number, string>> {
+	const shippedIds = new Set(lines.map((line) => line.itemId));
+	const prices = await findCompanyPrices(tx, request.companyId, [...shippedIds]);
+	const unpriced = items.filter((item) => shippedIds.has(item.itemId) && !prices.has(item.itemId));
+	if (unpriced.length > 0) {
+		throw new ValidationError(
+			`Harga untuk ${request.companyName} belum diatur: ${unpriced.map((item) => item.itemName).join(', ')}. Atur harganya di halaman Obat dan BHP.`
+		);
+	}
+	return prices;
+}
+
+function shipPrice(prices: Map<number, string>, itemId: number): string {
+	const price = prices.get(itemId);
+	if (price === undefined) throw new Error('Harga item hilang setelah dicek');
+	return price;
+}
+
 export async function shipRequest(
 	actor: Actor,
 	requestId: number,
@@ -364,6 +396,7 @@ export async function shipRequest(
 			requireWarehouseId(tx)
 		]);
 		const lines = await validateShipLines(tx, items, input);
+		const prices = await requireShipPrices(tx, request, items, lines);
 		const approvedItems = items.filter((item) => (item.qtyApprovedBase ?? 0) > 0);
 		const stock = await listBatchStock(
 			tx,
@@ -396,7 +429,8 @@ export async function shipRequest(
 			lines.map((line) => ({
 				requestItemId: line.requestItemId,
 				batchId: line.batchId,
-				qtyShippedBase: line.qty
+				qtyShippedBase: line.qty,
+				unitPrice: shipPrice(prices, line.itemId)
 			}))
 		);
 		// Stok gudang yang tidak cukup ditolak postLedger dan seluruh transaksi batal (D-52).

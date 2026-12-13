@@ -1,13 +1,15 @@
-import { and, asc, count, eq, inArray, like, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, like, max, or, type SQL } from 'drizzle-orm';
 import type { ListWindow } from '#lib/list-query.ts';
 import type { DbOrTx } from '#lib/server/db/create-db.ts';
 import { containsPattern } from '#lib/server/db/like.ts';
 import {
+	companyItemPrices,
 	inventoryItems,
 	inventoryLedger,
 	itemUnits,
 	stockRequestItems,
-	units
+	units,
+	user
 } from '#lib/server/db/schema/index.ts';
 import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
 import type { ItemType } from './constants.ts';
@@ -248,4 +250,43 @@ export async function setItemUnitActive(db: DbOrTx, itemUnitId: number, isActive
 
 export async function deactivateUnitsOfItem(db: DbOrTx, itemId: number) {
 	await db.update(itemUnits).set({ isActive: false }).where(eq(itemUnits.itemId, itemId));
+}
+
+// ---- Harga per perusahaan (D-72)
+
+// Harga yang berlaku adalah baris terakhir per perusahaan dan item.
+export async function listCurrentPrices(
+	db: DbOrTx,
+	filter: { itemIds: number[]; companyIds: string[] | null }
+) {
+	if (filter.itemIds.length === 0 || filter.companyIds?.length === 0) return [];
+	const latest = db
+		.select({ id: max(companyItemPrices.id) })
+		.from(companyItemPrices)
+		.where(
+			and(
+				inArray(companyItemPrices.itemId, filter.itemIds),
+				filter.companyIds ? inArray(companyItemPrices.companyId, filter.companyIds) : undefined
+			)
+		)
+		.groupBy(companyItemPrices.companyId, companyItemPrices.itemId);
+	return db
+		.select({
+			companyId: companyItemPrices.companyId,
+			itemId: companyItemPrices.itemId,
+			unitPrice: companyItemPrices.unitPrice,
+			createdAt: companyItemPrices.createdAt,
+			createdByName: user.name
+		})
+		.from(companyItemPrices)
+		.innerJoin(user, eq(user.id, companyItemPrices.createdBy))
+		.where(inArray(companyItemPrices.id, latest));
+}
+
+export async function insertPrices(
+	db: DbOrTx,
+	rows: { companyId: string; itemId: number; unitPrice: string; createdBy: string }[]
+) {
+	if (rows.length === 0) return;
+	await db.insert(companyItemPrices).values(rows);
 }

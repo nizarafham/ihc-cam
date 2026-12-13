@@ -1,4 +1,12 @@
-import { datetime, foreignKey, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
+import {
+	datetime,
+	decimal,
+	foreignKey,
+	index,
+	int,
+	mysqlTable,
+	varchar
+} from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
 import { inventoryItems, itemUnits } from './catalog.ts';
 import { createdAt, foreignId, primaryId, userId } from './columns.ts';
@@ -64,6 +72,7 @@ export const stockRequestItems = mysqlTable(
 );
 
 // Satu baris per batch yang dikirim. Penerimaan dikonfirmasi per baris supaya ledger klinik akurat per batch.
+// unit_price: snapshot harga perusahaan per satuan dasar saat dikirim (D-72); NULL untuk kiriman sebelum D-72.
 export const stockRequestShipments = mysqlTable(
 	'stock_request_shipments',
 	{
@@ -73,7 +82,8 @@ export const stockRequestShipments = mysqlTable(
 			.notNull()
 			.references(() => inventoryBatches.id),
 		qtyShippedBase: int({ unsigned: true }).notNull(),
-		qtyReceivedBase: int({ unsigned: true })
+		qtyReceivedBase: int({ unsigned: true }),
+		unitPrice: decimal({ precision: 15, scale: 2 })
 	},
 	(table) => [
 		// Nama otomatis Drizzle melebihi batas 64 karakter MySQL.

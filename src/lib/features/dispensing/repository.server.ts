@@ -46,6 +46,7 @@ export async function insertDispensing(
 		itemUnitId: number;
 		unitFactor: number;
 		qty: number;
+		unitPrice: string | null;
 		instructions: string | null;
 		givenBy: string;
 	}
@@ -61,8 +62,6 @@ export async function insertBatches(
 		dispensingId: number;
 		batchId: number;
 		qtyBase: number;
-		purchaseUnitPrice: string | null;
-		purchaseUnitFactor: number | null;
 	}[]
 ) {
 	await db.insert(dispensingBatches).values(rows);

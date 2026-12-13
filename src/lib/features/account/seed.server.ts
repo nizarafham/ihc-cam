@@ -39,8 +39,13 @@ export const SEED_USERS: SeedUser[] = [
 		access: [{ role: ROLE.IHC_ADMIN, companyId: SATU ?? null }]
 	},
 	{
-		email: 'klinik.satu@ihc.test',
-		name: 'Klinik Satu',
+		email: 'dokter.satu@ihc.test',
+		name: 'Dokter Klinik Satu',
+		access: [{ role: ROLE.CLINIC_STAFF, companyId: SATU ?? null }]
+	},
+	{
+		email: 'perawat.satu@ihc.test',
+		name: 'Perawat Klinik Satu',
 		access: [{ role: ROLE.CLINIC_STAFF, companyId: SATU ?? null }]
 	},
 	{
@@ -54,8 +59,8 @@ export const SEED_USERS: SeedUser[] = [
 		access: [{ role: ROLE.IHC_ADMIN, companyId: DUA ?? null }]
 	},
 	{
-		email: 'klinik.dua@ihc.test',
-		name: 'Klinik Dua',
+		email: 'perawat.dua@ihc.test',
+		name: 'Perawat Klinik Dua',
 		access: [{ role: ROLE.CLINIC_STAFF, companyId: DUA ?? null }]
 	},
 	{

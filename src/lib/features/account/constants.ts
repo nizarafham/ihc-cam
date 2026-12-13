@@ -1,7 +1,7 @@
 export const ROLE = {
 	SUPERADMIN: 'SUPERADMIN',
 	IHC_ADMIN: 'IHC_ADMIN',
-	// Dokter dan perawat memakai satu komputer, jadi satu akun (D-69).
+	// Dokter dan perawat punya akun sendiri dengan hak yang sama (D-69).
 	CLINIC_STAFF: 'CLINIC_STAFF',
 	CAM_PHARMACIST: 'CAM_PHARMACIST',
 	PURCHASING: 'PURCHASING',

@@ -4,7 +4,6 @@ import { resolveBatches } from '#lib/features/inventory/batch.server.ts';
 import { LEDGER_TXN_TYPE, REFERENCE_TYPE } from '#lib/features/inventory/constants.ts';
 import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
-import { centsToDecimal, toCents } from '#lib/money.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { ValidationError } from '#lib/server/errors.ts';
 import * as repository from './repository.server.ts';
@@ -23,13 +22,13 @@ export async function recordReceipt(
 		resolveUnitLines(tx, input.lines),
 		requireWarehouseId(tx)
 	]);
+	// Penerimaan tidak mencatat nomor batch; stok item ber-batch dikelompokkan per kedaluwarsa (D-71).
 	const batchLines = await resolveBatches(
 		tx,
-		unitLines.map((line) => ({ ...line, expiresOn: line.expiresOn || null }))
+		unitLines.map((line) => ({ ...line, batchNumber: '', expiresOn: line.expiresOn || null }))
 	);
 	const receiptId = await repository.insertReceipt(tx, {
 		supplierId: supplier.id,
-		invoiceNumber: input.invoiceNumber,
 		receivedOn: input.receivedOn,
 		note: input.note || null,
 		createdBy: actorUserId
@@ -41,8 +40,7 @@ export async function recordReceipt(
 		itemUnitId: line.itemUnit.id,
 		unitFactor: line.itemUnit.factor,
 		qty: line.qty,
-		qtyBase: line.qtyBase,
-		unitPrice: centsToDecimal(toCents(line.unitPrice))
+		qtyBase: line.qtyBase
 	}));
 	await repository.insertReceiptLines(tx, lines);
 	await postLedger(

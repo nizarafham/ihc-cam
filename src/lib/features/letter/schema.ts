@@ -4,7 +4,7 @@ import { LETTER_TYPE } from './constants.ts';
 
 const requiredText = (error: string) => z.string().trim().min(1, { error }).max(2000);
 
-// Akun dipakai bersama (D-69), jadi nama dokter di surat diketik.
+// Perawat punya hak yang sama dengan dokter (D-69), jadi pembuat surat belum tentu dokternya.
 const doctorName = z.string().trim().min(1, { error: 'Nama dokter wajib diisi.' }).max(255);
 
 // Surat sakit tidak memuat diagnosis, karena dibaca perusahaan (D-66).

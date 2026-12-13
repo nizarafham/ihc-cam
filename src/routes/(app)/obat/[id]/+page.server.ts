@@ -2,7 +2,9 @@ import { fail } from '@sveltejs/kit';
 import { message, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { CATALOG_MANAGER_ROLES, type ItemType } from '#lib/features/catalog/constants.ts';
+import { listItemPrices, setItemPrice } from '#lib/features/catalog/price.server.ts';
 import {
+	companyPriceSchema,
 	itemSchema,
 	itemStatusSchema,
 	itemUnitIdSchema,
@@ -27,10 +29,11 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const actor = requireRole(locals, CATALOG_MANAGER_ROLES);
 	const itemId = idParam(params.id);
-	const [detail, units, minimums] = await Promise.all([
+	const [detail, units, minimums, prices] = await Promise.all([
 		withHttpErrors(() => getItem(itemId)),
 		listUnits({ activeOnly: true }),
-		getItemMinimums(actor, itemId)
+		getItemMinimums(actor, itemId),
+		listItemPrices(actor, itemId)
 	]);
 	const { item } = detail;
 	const [itemForm, unitForm] = await Promise.all([
@@ -51,7 +54,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		),
 		superValidate(zod4(itemUnitSchema), { id: 'item-unit' })
 	]);
-	return { ...detail, units, minimums, itemForm, unitForm };
+	return { ...detail, units, minimums, prices, itemForm, unitForm };
 };
 
 export const actions: Actions = {
@@ -126,5 +129,19 @@ export const actions: Actions = {
 			return noticeFailure(cause);
 		}
 		return { notice: 'Stok minimum disimpan.' };
+	},
+
+	harga: async ({ request, locals, params }) => {
+		const actor = requireRole(locals, CATALOG_MANAGER_ROLES);
+		const itemId = idParam(params.id);
+		const input = companyPriceSchema.safeParse(Object.fromEntries(await request.formData()));
+		if (!input.success) return fail(400, { notice: 'Harga harus angka 0 atau lebih.' });
+
+		try {
+			await setItemPrice(actor, itemId, input.data, { requestId: locals.requestId });
+		} catch (cause) {
+			return noticeFailure(cause);
+		}
+		return { notice: 'Harga disimpan.' };
 	}
 };

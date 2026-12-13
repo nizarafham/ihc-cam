@@ -19,6 +19,7 @@
 	import ItemFields from '#lib/features/catalog/components/item-fields.svelte';
 	import ItemUnitForm from '#lib/features/catalog/components/item-unit-form.svelte';
 	import { itemSchema } from '#lib/features/catalog/schema.ts';
+	import { formatDateTime, formatRupiah } from '#lib/format.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
 	import { numberRows } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
@@ -38,8 +39,10 @@
 
 	let unitSort = $state.raw(DEFAULT_SORT);
 	let minimumSort = $state.raw(DEFAULT_SORT);
+	let priceSort = $state.raw(DEFAULT_SORT);
 	const unitRows = $derived(numberRows(data.itemUnits, unitSort));
 	const minimumRows = $derived(numberRows(data.minimums, minimumSort));
+	const priceRows = $derived(numberRows(data.prices, priceSort));
 
 	const activeUnitIds = $derived(
 		new Set(data.itemUnits.filter((row) => row.isActive).map((row) => row.unitId))
@@ -197,6 +200,79 @@
 									<SaveIcon />
 									Simpan
 								</ActionButton>
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>Harga per perusahaan</Card.Title>
+		</Card.Header>
+		<Card.Content>
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<SortHead
+							label="No."
+							by={SORT_BY.NUMBER}
+							sort={priceSort}
+							onSort={(next: Sort) => (priceSort = next)}
+						/>
+						<Table.Head>Perusahaan</Table.Head>
+						<Table.Head>Harga per {data.item.baseUnitName}</Table.Head>
+						<Table.Head>Terakhir diubah</Table.Head>
+						<Table.Head>Aksi</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each priceRows as { row: price, no } (price.companyId)}
+						{@const formId = `harga-${price.companyId}`}
+						<Table.Row>
+							<Table.Cell>{no}</Table.Cell>
+							<Table.Cell>{price.companyName}</Table.Cell>
+							<Table.Cell>
+								<Input
+									form={formId}
+									name="unitPrice"
+									type="number"
+									min="0"
+									step="0.01"
+									value={price.unitPriceCents === null ? '' : price.unitPriceCents / 100}
+									class="mx-auto w-40"
+									aria-label="Harga {price.companyName}"
+								/>
+							</Table.Cell>
+							<Table.Cell>
+								{#if price.changedAt}
+									<p>{formatRupiah(price.unitPriceCents ?? 0)}</p>
+									<p class="text-xs text-muted-foreground">
+										{price.changedByName}, {formatDateTime(price.changedAt)}
+									</p>
+								{:else}
+									<span class="text-muted-foreground">Belum diatur</span>
+								{/if}
+							</Table.Cell>
+							<Table.Cell>
+								<ActionButton
+									{formId}
+									action="?/harga"
+									confirm={{ title: `Simpan harga untuk ${price.companyName}?`, label: 'Simpan' }}
+									fields={{ companyId: price.companyId }}
+									size="sm"
+								>
+									<SaveIcon />
+									Simpan
+								</ActionButton>
+							</Table.Cell>
+						</Table.Row>
+					{:else}
+						<Table.Row>
+							<Table.Cell colspan={5} class="text-muted-foreground">
+								Belum ada klinik aktif.
 							</Table.Cell>
 						</Table.Row>
 					{/each}

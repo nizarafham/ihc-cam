@@ -26,18 +26,12 @@ export const receiptLineSchema = z.object({
 		.int({ error: 'Isi bilangan bulat.' })
 		.positive({ error: 'Jumlah harus lebih dari 0.' })
 		.max(1_000_000_000),
-	batchNumber: z.string().trim().max(64).default(''),
-	expiresOn: z.union([z.literal(''), isoDate]).default(''),
-	// Harga beli per satuan yang dipilih (D-49). Disimpan decimal(15,2).
-	unitPrice: z
-		.number({ error: 'Isi harga beli.' })
-		.min(0, { error: 'Harga tidak boleh minus.' })
-		.max(9_999_999_999_999)
+	// Opsional, dan hanya dipakai untuk item ber-batch (D-71).
+	expiresOn: z.union([z.literal(''), isoDate]).default('')
 });
 
 export const receiptSchema = z.object({
 	supplierId: z.number().int().positive({ error: 'Pilih pemasok.' }),
-	invoiceNumber: z.string().trim().min(1, { error: 'Nomor faktur wajib diisi.' }).max(64),
 	receivedOn: isoDate,
 	note: optionalText(500),
 	lines: z

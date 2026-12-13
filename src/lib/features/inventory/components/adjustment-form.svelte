@@ -163,7 +163,7 @@
 			<Form.Field {form} name="batchNumber">
 				<Form.Control>
 					{#snippet children({ props })}
-						<Form.Label>Nomor batch</Form.Label>
+						<Form.Label>Nomor batch (opsional)</Form.Label>
 						<Input {...props} bind:value={$formData.batchNumber} />
 					{/snippet}
 				</Form.Control>
@@ -172,7 +172,7 @@
 			<Form.Field {form} name="expiresOn">
 				<Form.Control>
 					{#snippet children({ props })}
-						<Form.Label>Tanggal kedaluwarsa</Form.Label>
+						<Form.Label>Kedaluwarsa (opsional)</Form.Label>
 						<Input {...props} type="date" bind:value={$formData.expiresOn} />
 					{/snippet}
 				</Form.Control>

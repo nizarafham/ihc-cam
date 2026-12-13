@@ -50,6 +50,13 @@
       "when": 1796984214063,
       "tag": "0006_gabung_dokter_perawat",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1797052103425,
+      "tag": "0007_harga_perusahaan_pindah_pasien",
+      "breakpoints": true
     }
   ]
 }

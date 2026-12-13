@@ -36,6 +36,6 @@ describe('audit log', () => {
 
 	it('hanya menyediakan fungsi tulis, tanpa update atau delete (append-only)', () => {
 		// auditActor hanya menyusun kolom pelaku, tidak menyentuh DB.
-		expect(Object.keys(audit).sort()).toEqual(['auditActor', 'recordAudit']);
+		expect(Object.keys(audit).sort()).toEqual(['auditActor', 'recordAudit', 'recordAudits']);
 	});
 });

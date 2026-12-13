@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, like, max, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, like, type SQL } from 'drizzle-orm';
 import type { DateRange, ListWindow } from '#lib/list-query.ts';
 import { alias } from 'drizzle-orm/mysql-core';
 import type { DbOrTx } from '#lib/server/db/create-db.ts';
@@ -78,7 +78,6 @@ export async function setSupplierActive(db: DbOrTx, supplierId: number, isActive
 
 export type ReceiptValues = {
 	supplierId: number;
-	invoiceNumber: string;
 	receivedOn: string;
 	note: string | null;
 	createdBy: string;
@@ -92,7 +91,6 @@ export type ReceiptLineValues = {
 	unitFactor: number;
 	qty: number;
 	qtyBase: number;
-	unitPrice: string;
 };
 
 export async function insertReceipt(db: DbOrTx, values: ReceiptValues): Promise<number> {
@@ -111,9 +109,7 @@ export type ReceiptFilter = { search: string; range: DateRange };
 function receiptCondition({ search, range }: ReceiptFilter): SQL | undefined {
 	const pattern = containsPattern(search);
 	return and(
-		search
-			? or(like(purchaseReceipts.invoiceNumber, pattern), like(suppliers.name, pattern))
-			: undefined,
+		search ? like(suppliers.name, pattern) : undefined,
 		dateInRange(purchaseReceipts.receivedOn, range)
 	);
 }
@@ -129,18 +125,13 @@ const RECEIPT_ORDER: SortOptions = {
 	]
 };
 
-// Total dihitung di SQL dalam decimal, bukan float.
-const receiptTotal = sql<string>`coalesce(sum(${purchaseReceiptLines.qty} * ${purchaseReceiptLines.unitPrice}), 0)`;
-
 export async function listReceipts(db: DbOrTx, filter: ReceiptFilter & ListWindow) {
 	return db
 		.select({
 			id: purchaseReceipts.id,
-			invoiceNumber: purchaseReceipts.invoiceNumber,
 			receivedOn: purchaseReceipts.receivedOn,
 			supplierName: suppliers.name,
-			lineCount: count(purchaseReceiptLines.id),
-			total: receiptTotal
+			lineCount: count(purchaseReceiptLines.id)
 		})
 		.from(purchaseReceipts)
 		.innerJoin(suppliers, eq(suppliers.id, purchaseReceipts.supplierId))
@@ -161,28 +152,19 @@ export async function countReceipts(db: DbOrTx, filter: ReceiptFilter) {
 	return row?.total ?? 0;
 }
 
-export async function findReceiptIdByInvoice(
-	db: DbOrTx,
-	supplierId: number,
-	invoiceNumber: string
-) {
+export async function hasReceiptFromSupplier(db: DbOrTx, supplierId: number) {
 	const [row] = await db
 		.select({ id: purchaseReceipts.id })
 		.from(purchaseReceipts)
-		.where(
-			and(
-				eq(purchaseReceipts.supplierId, supplierId),
-				eq(purchaseReceipts.invoiceNumber, invoiceNumber)
-			)
-		);
-	return row?.id;
+		.where(eq(purchaseReceipts.supplierId, supplierId))
+		.limit(1);
+	return row !== undefined;
 }
 
 export async function findReceiptById(db: DbOrTx, receiptId: number) {
 	const [row] = await db
 		.select({
 			id: purchaseReceipts.id,
-			invoiceNumber: purchaseReceipts.invoiceNumber,
 			receivedOn: purchaseReceipts.receivedOn,
 			note: purchaseReceipts.note,
 			createdAt: purchaseReceipts.createdAt,
@@ -209,8 +191,6 @@ export async function listReceiptLines(db: DbOrTx, receiptId: number) {
 			unitFactor: purchaseReceiptLines.unitFactor,
 			qty: purchaseReceiptLines.qty,
 			qtyBase: purchaseReceiptLines.qtyBase,
-			unitPrice: purchaseReceiptLines.unitPrice,
-			batchNumber: inventoryBatches.batchNumber,
 			expiresOn: inventoryBatches.expiresOn
 		})
 		.from(purchaseReceiptLines)
@@ -221,22 +201,4 @@ export async function listReceiptLines(db: DbOrTx, receiptId: number) {
 		.innerJoin(inventoryBatches, eq(inventoryBatches.id, purchaseReceiptLines.batchId))
 		.where(eq(purchaseReceiptLines.receiptId, receiptId))
 		.orderBy(asc(purchaseReceiptLines.id));
-}
-
-// Baris penerimaan paling baru untuk setiap batch.
-export async function listLatestPrices(db: DbOrTx, batchIds: number[]) {
-	if (batchIds.length === 0) return [];
-	const latestLines = db
-		.select({ id: max(purchaseReceiptLines.id) })
-		.from(purchaseReceiptLines)
-		.where(inArray(purchaseReceiptLines.batchId, batchIds))
-		.groupBy(purchaseReceiptLines.batchId);
-	return db
-		.select({
-			batchId: purchaseReceiptLines.batchId,
-			unitPrice: purchaseReceiptLines.unitPrice,
-			unitFactor: purchaseReceiptLines.unitFactor
-		})
-		.from(purchaseReceiptLines)
-		.where(inArray(purchaseReceiptLines.id, latestLines));
 }

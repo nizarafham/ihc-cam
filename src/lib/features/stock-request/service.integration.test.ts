@@ -11,6 +11,7 @@ import type { Tx } from '#lib/server/db/create-db.ts';
 import {
 	auditLogs,
 	clinics,
+	companyItemPrices,
 	inventoryBalances,
 	inventoryBatches,
 	inventoryItems,
@@ -55,6 +56,7 @@ async function actorWith(tx: Tx, role: Role, companyId: string | null = null): P
 }
 
 // Gudang berisi dua batch: B-LAMA (60, kedaluwarsa lebih dulu) dan B-BARU (100).
+// Harga item untuk perusahaan klinik: Rp1.500 per tablet (D-72).
 async function setup(tx: Tx, companyId: string) {
 	const [pharmacist, nurse] = await Promise.all([
 		actorWith(tx, ROLE.CAM_PHARMACIST),
@@ -93,6 +95,12 @@ async function setup(tx: Tx, companyId: string) {
 			actorUserId: pharmacist.userId
 		}))
 	);
+	await tx.insert(companyItemPrices).values({
+		companyId,
+		itemId: item.itemId,
+		unitPrice: '1500.00',
+		createdBy: pharmacist.userId
+	});
 	const [stripId] = item.conversionItemUnitIds;
 	if (stripId === undefined) throw new Error('Satuan strip tidak terbentuk');
 	return {
@@ -171,6 +179,12 @@ describe('alur permintaan stok (D-42, D-43)', () => {
 				{ batchId: s.oldBatchId, qty: 60 },
 				{ batchId: s.newBatchId, qty: 40 }
 			]);
+			await tx.insert(companyItemPrices).values({
+				companyId: 'TEST-RQ-LAIN',
+				itemId: s.item.itemId,
+				unitPrice: '8000.00',
+				createdBy: s.pharmacist.userId
+			});
 			await shipRequest(
 				s.pharmacist,
 				requestId,
@@ -183,6 +197,13 @@ describe('alur permintaan stok (D-42, D-43)', () => {
 
 			const shipped = await getRequest(s.nurse, requestId);
 			const shipments = shipped.items[0]?.shipments ?? [];
+			// Klinik hanya melihat harga perusahaannya sendiri (D-72).
+			expect(
+				shipments.map(({ unitPriceCents, valueCents }) => ({ unitPriceCents, valueCents }))
+			).toEqual([
+				{ unitPriceCents: 150_000, valueCents: 60 * 150_000 },
+				{ unitPriceCents: 150_000, valueCents: 40 * 150_000 }
+			]);
 			await receiveRequest(
 				s.nurse,
 				requestId,
@@ -274,6 +295,36 @@ describe('alur permintaan stok (D-42, D-43)', () => {
 		});
 	});
 
+	it('menolak pengiriman jika harga perusahaan belum diatur, tanpa mengubah stok (D-72)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx, 'TEST-RQ-HARGA');
+			await tx.delete(companyItemPrices).where(eq(companyItemPrices.itemId, s.item.itemId));
+			const requestId = await submit(s);
+			const requestItemId = await requestItemIdOf(requestId, s.pharmacist);
+			await reviewRequest(
+				s.pharmacist,
+				requestId,
+				{
+					decision: REVIEW_DECISION.APPROVE,
+					reason: '',
+					items: [{ requestItemId, qtyApprovedBase: 100 }]
+				},
+				context
+			);
+			const lines = [
+				{ requestItemId, batchId: s.oldBatchId, qty: 60 },
+				{ requestItemId, batchId: s.newBatchId, qty: 40 }
+			];
+
+			await expect(
+				shipRequest(s.pharmacist, requestId, { reason: '', lines }, context)
+			).rejects.toThrow(/Harga untuk .* belum diatur/);
+			expect(await ledgerSum(tx, requestId, s.warehouseId)).toBe(0);
+			const { request } = await getRequest(s.pharmacist, requestId);
+			expect(request.status).toBe(STOCK_REQUEST_STATUS.APPROVED);
+		});
+	});
+
 	it('menjawab 404 untuk perawat klinik lain dan Purchasing sebelum dikirim (ERR-17, D-50)', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx, 'TEST-RQ-SATU');
@@ -305,6 +356,12 @@ describe('konkurensi pengiriman', () => {
 				{ item: { id: item.itemId, requiresBatch: false }, batchNumber: '', expiresOn: null }
 			]);
 			if (!batch) throw new Error('Batch tidak terbentuk');
+			await tx.insert(companyItemPrices).values({
+				companyId: 'TEST-RQ-KONKUREN',
+				itemId: item.itemId,
+				unitPrice: '1000.00',
+				createdBy: pharmacist.userId
+			});
 			await postLedger(tx, [
 				{
 					locationId: warehouseId,
@@ -414,6 +471,7 @@ async function cleanup(created: {
 			await tx.delete(stockRequests).where(inArray(stockRequests.id, requestIds));
 		}
 		await tx.delete(inventoryBatches).where(eq(inventoryBatches.itemId, itemId));
+		await tx.delete(companyItemPrices).where(eq(companyItemPrices.itemId, itemId));
 		await tx.delete(itemUnits).where(eq(itemUnits.itemId, itemId));
 		await tx.delete(inventoryItems).where(eq(inventoryItems.id, itemId));
 		await tx.delete(units).where(inArray(units.id, unitIds));

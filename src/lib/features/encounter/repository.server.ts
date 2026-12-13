@@ -48,6 +48,7 @@ export async function insertEncounter(
 		patientId: number;
 		clinicId: number;
 		companyId: string;
+		employeeNumber: string | null;
 		department: string | null;
 		status: EncounterStatus;
 		checkedInBy: string;
@@ -84,7 +85,8 @@ export async function findEncounterById(db: DbOrTx, encounterId: number) {
 		.select({
 			...stateColumns,
 			patientName: patients.name,
-			employeeNumber: patients.employeeNumber,
+			patientCompanyId: patients.companyId,
+			employeeNumber: ihcEncounters.employeeNumber,
 			birthDate: patients.birthDate,
 			sex: patients.sex,
 			department: ihcEncounters.department,
@@ -141,7 +143,7 @@ const listColumns = {
 	id: ihcEncounters.id,
 	patientId: ihcEncounters.patientId,
 	patientName: patients.name,
-	employeeNumber: patients.employeeNumber,
+	employeeNumber: ihcEncounters.employeeNumber,
 	department: ihcEncounters.department,
 	clinicName: clinics.name,
 	status: ihcEncounters.status,
@@ -230,7 +232,7 @@ function historyCondition(filter: VisitHistoryFilter) {
 		inArray(ihcEncounters.status, [...filter.statuses]),
 		filter.patientId ? eq(ihcEncounters.patientId, filter.patientId) : undefined,
 		filter.search
-			? or(like(patients.employeeNumber, pattern), like(patients.name, pattern))
+			? or(like(ihcEncounters.employeeNumber, pattern), like(patients.name, pattern))
 			: undefined,
 		timeInRange(ihcEncounters.checkedInAt, filter.range)
 	);
@@ -498,6 +500,20 @@ export async function updateFollowUp(
 	await db.update(followUpRecords).set(values).where(eq(followUpRecords.id, followUpId));
 }
 
+// Hanya jadwal yang masih berstatus `from` yang berubah.
+export async function updateFollowUpsIf(
+	db: DbOrTx,
+	followUpIds: number[],
+	from: FollowUpStatus,
+	values: { status: FollowUpStatus; closedBy: string; closedAt: Date; closeReason: string }
+) {
+	if (followUpIds.length === 0) return;
+	await db
+		.update(followUpRecords)
+		.set(values)
+		.where(and(inArray(followUpRecords.id, followUpIds), eq(followUpRecords.status, from)));
+}
+
 export async function findFollowUpOfEncounter(db: DbOrTx, encounterId: number) {
 	const [row] = await db
 		.select({
@@ -550,7 +566,7 @@ export async function listFollowUps(db: DbOrTx, filter: FollowUpFilter & ListWin
 			encounterId: followUpRecords.encounterId,
 			patientId: patients.id,
 			patientName: patients.name,
-			employeeNumber: patients.employeeNumber,
+			employeeNumber: ihcEncounters.employeeNumber,
 			clinicName: clinics.name
 		})
 		.from(followUpRecords)
@@ -582,7 +598,8 @@ export async function listFollowUpsOfPatients(
 		.select({
 			id: followUpRecords.id,
 			dueOn: followUpRecords.dueOn,
-			patientId: ihcEncounters.patientId
+			patientId: ihcEncounters.patientId,
+			companyId: ihcEncounters.companyId
 		})
 		.from(followUpRecords)
 		.innerJoin(ihcEncounters, eq(ihcEncounters.id, followUpRecords.encounterId))

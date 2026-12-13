@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { login, open } from './session.ts';
 
 test.beforeEach(async ({ page }) => {
-	await login(page, 'klinik.satu@ihc.test');
+	await login(page, 'perawat.satu@ihc.test');
 	await open(page, '/kunjungan/baru');
 });
 

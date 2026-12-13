@@ -27,6 +27,8 @@ export const ihcEncounters = mysqlTable(
 			.notNull()
 			.references(() => clinics.id),
 		companyId: varchar({ length: 64 }).notNull(),
+		// NIK dan bagian disalin saat datang, karena pasien bisa pindah perusahaan (D-70).
+		employeeNumber: varchar({ length: 64 }),
 		department: varchar({ length: 255 }),
 		status: varchar({ length: 32 }).notNull(),
 		isWorkAccident: boolean().notNull().default(false),

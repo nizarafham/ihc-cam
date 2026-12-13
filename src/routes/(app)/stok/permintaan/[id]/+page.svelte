@@ -11,7 +11,7 @@
 	import RequestStatusBadge from '#lib/features/stock-request/components/request-status-badge.svelte';
 	import ReviewForm from '#lib/features/stock-request/components/review-form.svelte';
 	import ShipForm from '#lib/features/stock-request/components/ship-form.svelte';
-	import { formatCalendarDate, formatDateTime, formatNumber } from '#lib/format.ts';
+	import { formatCalendarDate, formatDateTime, formatNumber, formatRupiah } from '#lib/format.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
 	import { numberRows } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
@@ -42,6 +42,9 @@
 	let batchSort = $state.raw(DEFAULT_SORT);
 	const itemTable = $derived(numberRows(rows, itemSort));
 	const batchTable = $derived(numberRows(shipmentRows, batchSort, (row) => row.expiresOn));
+	// Kiriman sebelum harga per perusahaan (D-72) tidak punya harga.
+	const isPriced = $derived(shipmentRows.some((row) => row.valueCents !== null));
+	const totalValueCents = $derived(sumOf(shipmentRows.map((row) => row.valueCents)));
 
 	const timeline = $derived(
 		[
@@ -181,6 +184,10 @@
 							/>
 							<Table.Head>Dikirim</Table.Head>
 							<Table.Head>Diterima</Table.Head>
+							{#if isPriced}
+								<Table.Head>Harga</Table.Head>
+								<Table.Head>Nilai</Table.Head>
+							{/if}
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
@@ -203,9 +210,27 @@
 										? '-'
 										: `${formatNumber(shipment.qtyReceivedBase)} ${shipment.baseUnitName}`}
 								</Table.Cell>
+								{#if isPriced}
+									<Table.Cell>
+										{shipment.unitPriceCents === null
+											? '-'
+											: `${formatRupiah(shipment.unitPriceCents)} / ${shipment.baseUnitName}`}
+									</Table.Cell>
+									<Table.Cell>
+										{shipment.valueCents === null ? '-' : formatRupiah(shipment.valueCents)}
+									</Table.Cell>
+								{/if}
 							</Table.Row>
 						{/each}
 					</Table.Body>
+					{#if isPriced}
+						<Table.Footer>
+							<Table.Row>
+								<Table.Cell colspan={7} class="font-medium">Total nilai kiriman</Table.Cell>
+								<Table.Cell class="font-medium">{formatRupiah(totalValueCents)}</Table.Cell>
+							</Table.Row>
+						</Table.Footer>
+					{/if}
 				</Table.Root>
 			</Card.Content>
 		</Card.Root>

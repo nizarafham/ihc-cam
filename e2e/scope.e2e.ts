@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { login, openUser } from './session.ts';
 
-const USER_SATU = 'klinik.satu@ihc.test';
-const USER_DUA = 'klinik.dua@ihc.test';
+const USER_SATU = 'perawat.satu@ihc.test';
+const USER_DUA = 'perawat.dua@ihc.test';
 
 let userSatuPath = '';
 let userDuaPath = '';

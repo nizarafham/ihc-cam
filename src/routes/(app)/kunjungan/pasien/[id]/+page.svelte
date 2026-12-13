@@ -13,7 +13,7 @@
 	import PatientFields from '#lib/features/patient/components/patient-fields.svelte';
 	import { CLINICAL_ROLES, SEX_LABEL, type Sex } from '#lib/features/patient/constants.ts';
 	import { patientSchema } from '#lib/features/patient/schema.ts';
-	import { formatCalendarDate } from '#lib/format.ts';
+	import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -85,6 +85,24 @@
 			{/if}
 		</Card.Content>
 	</Card.Root>
+
+	{#if data.transfers.length > 0}
+		<Card.Root class="mx-auto max-w-3xl">
+			<Card.Header><Card.Title>Riwayat pindah perusahaan</Card.Title></Card.Header>
+			<Card.Content>
+				<ul class="space-y-2 text-sm">
+					{#each data.transfers as transfer (transfer.id)}
+						<li>
+							<p>{transfer.fromCompanyName} → {transfer.toCompanyName}</p>
+							<p class="text-xs text-muted-foreground">
+								{transfer.transferrerName}, {formatDateTime(transfer.transferredAt)}
+							</p>
+						</li>
+					{/each}
+				</ul>
+			</Card.Content>
+		</Card.Root>
+	{/if}
 
 	<div class="space-y-4">
 		<h2 class="text-lg font-semibold">Kunjungan</h2>

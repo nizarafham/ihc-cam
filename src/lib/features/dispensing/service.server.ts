@@ -1,5 +1,6 @@
 import { todayInJakarta } from '#lib/dates.ts';
 import { resolveUnitLines } from '#lib/features/catalog/lookup.server.ts';
+import { findCompanyPrices } from '#lib/features/catalog/price.server.ts';
 import { listItemOptions } from '#lib/features/catalog/service.server.ts';
 import { lockEncounter, requirePermission } from '#lib/features/encounter/access.server.ts';
 import { LEDGER_TXN_TYPE, REFERENCE_TYPE } from '#lib/features/inventory/constants.ts';
@@ -7,7 +8,6 @@ import { allocateFefo, isExpired } from '#lib/features/inventory/fefo.ts';
 import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireClinicLocationId } from '#lib/features/inventory/location.server.ts';
 import { listBatchStock } from '#lib/features/inventory/stock.server.ts';
-import { findLatestPrices } from '#lib/features/purchasing/price.server.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -66,28 +66,21 @@ export async function dispense(
 			);
 		}
 
+		// Harga belum diatur tidak menghalangi pemberian obat; snapshot-nya NULL.
+		const prices = await findCompanyPrices(tx, encounter.companyId, [line.item.id]);
 		const dispensingId = await repository.insertDispensing(tx, {
 			encounterId,
 			itemId: line.item.id,
 			itemUnitId: line.itemUnit.id,
 			unitFactor: line.itemUnit.factor,
 			qty: line.qty,
+			unitPrice: prices.get(line.item.id) ?? null,
 			instructions: input.instructions || null,
 			givenBy: actor.userId
 		});
-		const prices = await findLatestPrices(
-			tx,
-			allocations.map((allocation) => allocation.batchId)
-		);
 		await repository.insertBatches(
 			tx,
-			allocations.map(({ batchId, qty }) => ({
-				dispensingId,
-				batchId,
-				qtyBase: qty,
-				purchaseUnitPrice: prices.get(batchId)?.unitPrice ?? null,
-				purchaseUnitFactor: prices.get(batchId)?.unitFactor ?? null
-			}))
+			allocations.map(({ batchId, qty }) => ({ dispensingId, batchId, qtyBase: qty }))
 		);
 		await postLedger(
 			tx,

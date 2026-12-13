@@ -1,4 +1,3 @@
-import { toCents } from '#lib/money.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
 import { listWindow, type ListQuery, type Paging } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
@@ -100,7 +99,7 @@ export async function setSupplierActive(
 	});
 }
 
-// ---- Penerimaan barang (D-49, D-50)
+// ---- Penerimaan barang (D-50, D-71)
 
 export async function listReceipts({ search, range, paging }: ListQuery & { search: string }) {
 	const filter = { search, range };
@@ -108,7 +107,7 @@ export async function listReceipts({ search, range, paging }: ListQuery & { sear
 		repository.listReceipts(db, { ...filter, ...listWindow(paging) }),
 		repository.countReceipts(db, filter)
 	]);
-	return { receipts: rows.map((row) => ({ ...row, totalCents: toCents(row.total) })), total };
+	return { receipts: rows, total };
 }
 
 export async function getReceipt(receiptId: number) {
@@ -117,22 +116,10 @@ export async function getReceipt(receiptId: number) {
 		repository.listReceiptLines(db, receiptId)
 	]);
 	if (!receipt) throw new NotFoundError();
-	const pricedLines = lines.map((line) => {
-		const unitPriceCents = toCents(line.unitPrice);
-		return { ...line, unitPriceCents, lineTotalCents: unitPriceCents * line.qty };
-	});
-	const totalCents = pricedLines.reduce((sum, line) => sum + line.lineTotalCents, 0);
-	return { receipt, lines: pricedLines, totalCents };
+	return { receipt, lines };
 }
 
 // Penerimaan selalu masuk gudang CAM dan final setelah disimpan; koreksi lewat penyesuaian stok.
 export async function createReceipt(actor: Actor, input: ReceiptInput): Promise<number> {
-	try {
-		return await db.transaction((tx) => recordReceipt(tx, actor.userId, input));
-	} catch (cause) {
-		if (isDuplicateKeyError(cause)) {
-			throw new ConflictError('Nomor faktur ini sudah dicatat untuk pemasok yang sama.', { cause });
-		}
-		throw cause;
-	}
+	return db.transaction((tx) => recordReceipt(tx, actor.userId, input));
 }

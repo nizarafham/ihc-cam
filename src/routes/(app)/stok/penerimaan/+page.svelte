@@ -12,7 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { RECEIPT_RECORDER_ROLES } from '#lib/features/purchasing/constants.ts';
-	import { formatCalendarDate, formatNumber, formatRupiah } from '#lib/format.ts';
+	import { formatCalendarDate, formatNumber } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
@@ -36,7 +36,7 @@
 			</Button>
 		{/if}
 		<FilterMenu fields={['cari']}>
-			<FilterSearch label="Nomor faktur atau pemasok" />
+			<FilterSearch label="Pemasok" />
 		</FilterMenu>
 	</PageHeader>
 
@@ -48,10 +48,8 @@
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
 					<DateHead label="Tanggal terima" {sort} />
-					<Table.Head>Nomor faktur</Table.Head>
 					<Table.Head>Pemasok</Table.Head>
 					<Table.Head>Jumlah baris</Table.Head>
-					<Table.Head>Total</Table.Head>
 					<Table.Head>Aksi</Table.Head>
 				</Table.Row>
 			</Table.Header>
@@ -60,10 +58,8 @@
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
 						<Table.Cell>{formatCalendarDate(receipt.receivedOn)}</Table.Cell>
-						<Table.Cell class="font-medium">{receipt.invoiceNumber}</Table.Cell>
-						<Table.Cell>{receipt.supplierName}</Table.Cell>
+						<Table.Cell class="font-medium">{receipt.supplierName}</Table.Cell>
 						<Table.Cell>{formatNumber(receipt.lineCount)}</Table.Cell>
-						<Table.Cell>{formatRupiah(receipt.totalCents)}</Table.Cell>
 						<Table.Cell>
 							<ViewButton
 								href={resolve('/(app)/stok/penerimaan/[id]', { id: String(receipt.id) })}

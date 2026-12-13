@@ -12,22 +12,28 @@ import type { PatientValues } from './repository.server.ts';
 import type { PatientInput, PatientUpdateInput } from './schema.ts';
 
 export type Patient = NonNullable<Awaited<ReturnType<typeof repository.findPatientById>>>;
+export type TransferCandidate = Awaited<
+	ReturnType<typeof repository.listPatientsElsewhere>
+>[number];
 
 const EMPLOYEE_NUMBER_TAKEN = 'NIK ini sudah terdaftar di perusahaan ini.';
 
 // Membawa pasien lama supaya petugas bisa memilihnya, bukan membuat data ganda.
+// `others` adalah orang yang sama di perusahaan lain, yang bisa dipindahkan (D-70).
 export class DuplicatePatientError extends ConflictError {
 	readonly patients: Patient[];
 	readonly canConfirm: boolean;
+	readonly others: TransferCandidate[];
 
 	constructor(
 		userMessage: string,
 		patients: Patient[],
-		options: ErrorOptions & { canConfirm: boolean }
+		options: ErrorOptions & { canConfirm: boolean; others?: TransferCandidate[] }
 	) {
 		super(userMessage, options);
 		this.patients = patients;
 		this.canConfirm = options.canConfirm;
+		this.others = options.others ?? [];
 	}
 }
 
@@ -122,6 +128,16 @@ export async function registerPatient(
 			{ canConfirm: true }
 		);
 	}
+	const elsewhere = input.confirmDuplicate
+		? []
+		: await repository.listPatientsElsewhere(tx, input.companyId, values);
+	if (elsewhere.length > 0) {
+		throw new DuplicatePatientError(
+			'Ada pasien dengan nama dan tanggal lahir yang sama di perusahaan lain. Tanyakan ke pasien apakah ia pindah dari perusahaan itu. Jika ya, pilih Pindahkan. Jika bukan, centang konfirmasi.',
+			[],
+			{ canConfirm: true, others: elsewhere }
+		);
+	}
 
 	let patientId: number;
 	try {
@@ -174,4 +190,72 @@ export async function updatePatient(
 		if (!isDuplicateKeyError(cause)) throw cause;
 		throw new DuplicatePatientError(EMPLOYEE_NUMBER_TAKEN, [], { cause, canConfirm: false });
 	}
+}
+
+// Pasien pindah ke perusahaan di form; riwayat kunjungannya tetap satu (D-70). Identitas harus sama
+// persis dengan data lama, supaya pasien perusahaan lain tidak bisa dipindahkan lewat id saja.
+// Kunjungan yang masih berjalan dan jadwal kontrol di klinik lama dicek pemanggil.
+export async function transferPatient(
+	tx: Tx,
+	actor: Actor,
+	patientId: number,
+	input: PatientInput,
+	context: RequestContext
+): Promise<Patient> {
+	if (!actor.grants.some((grant) => grantCoversCompany(grant, input.companyId))) {
+		throw new NotFoundError();
+	}
+	const values = toValues(input);
+	await repository.lockPatient(tx, patientId);
+	const patient = await repository.findPatientById(tx, patientId);
+	if (!patient || patient.name !== values.name || patient.birthDate !== values.birthDate) {
+		throw new NotFoundError();
+	}
+	if (patient.companyId === input.companyId) {
+		throw new ConflictError('Pasien ini sudah terdaftar di perusahaan ini.');
+	}
+	await requireFreeEmployeeNumber(tx, input.companyId, values.employeeNumber);
+
+	const before = {
+		companyId: patient.companyId,
+		employeeNumber: patient.employeeNumber,
+		department: patient.department
+	};
+	const after = {
+		companyId: input.companyId,
+		employeeNumber: values.employeeNumber,
+		department: values.department
+	};
+	try {
+		await repository.updateEmployment(tx, patientId, { ...after, email: values.email });
+	} catch (cause) {
+		if (!isDuplicateKeyError(cause)) throw cause;
+		throw new DuplicatePatientError(EMPLOYEE_NUMBER_TAKEN, [], { cause, canConfirm: false });
+	}
+	await repository.insertTransfer(tx, {
+		patientId,
+		fromCompanyId: before.companyId,
+		fromEmployeeNumber: before.employeeNumber,
+		fromDepartment: before.department,
+		toCompanyId: after.companyId,
+		toEmployeeNumber: after.employeeNumber,
+		toDepartment: after.department,
+		transferredBy: actor.userId
+	});
+	await recordAudit(tx, {
+		...auditActor(actor, context),
+		action: AUDIT_ACTION.PATIENT_TRANSFERRED,
+		entityType: AUDIT_ENTITY.PATIENT,
+		entityId: String(patientId),
+		companyId: input.companyId,
+		patientId: String(patientId),
+		before,
+		after
+	});
+	return requirePatient(tx, actor, patientId);
+}
+
+export async function listPatientTransfers(actor: Actor, patientId: number) {
+	await requirePatient(db, actor, patientId);
+	return repository.listTransfers(db, patientId);
 }

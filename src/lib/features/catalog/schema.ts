@@ -42,6 +42,15 @@ export const itemUnitIdSchema = z.object({
 	itemUnitId: z.coerce.number().int().positive()
 });
 
+// Harga per satuan dasar dalam rupiah (D-72). Disimpan decimal(15,2).
+export const companyPriceSchema = z.object({
+	companyId: z.string().min(1).max(64),
+	unitPrice: z.coerce
+		.number({ error: 'Isi harga.' })
+		.min(0, { error: 'Harga tidak boleh minus.' })
+		.max(9_999_999_999_999)
+});
+
 export const itemListQuerySchema = z.object({
 	cari: z.string().trim().max(100).default('').catch(''),
 	jenis: z
@@ -53,3 +62,4 @@ export const itemListQuerySchema = z.object({
 export type UnitInput = z.infer<typeof unitSchema>;
 export type ItemInput = z.infer<typeof itemSchema>;
 export type ItemUnitInput = z.infer<typeof itemUnitSchema>;
+export type CompanyPriceInput = z.infer<typeof companyPriceSchema>;

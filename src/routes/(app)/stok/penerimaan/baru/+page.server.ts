@@ -14,9 +14,7 @@ const EMPTY_LINE = {
 	itemId: 0,
 	itemUnitId: 0,
 	qty: 1,
-	batchNumber: '',
-	expiresOn: '',
-	unitPrice: 0
+	expiresOn: ''
 };
 
 export const load: PageServerLoad = async ({ locals }) => {

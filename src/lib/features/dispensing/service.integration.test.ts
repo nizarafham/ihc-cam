@@ -8,11 +8,11 @@ import { resolveBatches } from '#lib/features/inventory/batch.server.ts';
 import { LEDGER_TXN_TYPE, REFERENCE_TYPE } from '#lib/features/inventory/constants.ts';
 import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { patientSchema } from '#lib/features/patient/schema.ts';
-import { recordReceipt } from '#lib/features/purchasing/receipt.server.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import {
 	auditLogs,
 	clinics,
+	companyItemPrices,
 	dispensingBatches,
 	dispensings,
 	encounterEvents,
@@ -24,7 +24,6 @@ import {
 	inventoryLocations,
 	itemUnits,
 	patients,
-	suppliers,
 	units,
 	user
 } from '#lib/server/db/schema/index.ts';
@@ -181,48 +180,28 @@ describe('pemberian obat (D-68)', () => {
 		});
 	});
 
-	it('menyimpan harga beli terakhir batch, dan kosong untuk batch dari stok awal (D-49)', async () => {
+	it('menyimpan harga perusahaan yang berlaku, dan kosong jika belum diatur (FR-INV-032, D-72)', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
-			await tx.insert(suppliers).values({ name: 'PT PEMASOK DISPENSING' });
-			const [supplier] = await tx
-				.select({ id: suppliers.id })
-				.from(suppliers)
-				.where(eq(suppliers.name, 'PT PEMASOK DISPENSING'));
-			if (!supplier) throw new Error('Pemasok tidak terbentuk');
-			const receive = (invoiceNumber: string, unitPrice: number) =>
-				recordReceipt(tx, s.nurse.userId, {
-					supplierId: supplier.id,
-					invoiceNumber,
-					receivedOn: '2026-12-01',
-					note: '',
-					lines: [
-						{
-							itemId: s.item.itemId,
-							itemUnitId: s.stripId,
-							qty: 1,
-							batchNumber: 'LAMA',
-							expiresOn: '2030-01-31',
-							unitPrice
-						}
-					]
-				});
-			await receive('INV-1', 5000);
-			await receive('INV-2', 7500.5);
+			await give(s, 2);
+			const price = (companyId: string, unitPrice: string) => ({
+				companyId,
+				itemId: s.item.itemId,
+				unitPrice,
+				createdBy: s.nurse.userId
+			});
+			await tx.insert(companyItemPrices).values(price('CMP-DSP', '5000.00'));
+			await tx
+				.insert(companyItemPrices)
+				.values([price('CMP-DSP', '5500.00'), price('CMP-LAIN', '8000.00')]);
+			await give(s, 1);
 
-			await give(s, 6);
 			const rows = await tx
-				.select({
-					batchId: dispensingBatches.batchId,
-					price: dispensingBatches.purchaseUnitPrice,
-					factor: dispensingBatches.purchaseUnitFactor
-				})
-				.from(dispensingBatches)
-				.orderBy(dispensingBatches.id);
-			expect(rows).toEqual([
-				{ batchId: s.oldBatchId, price: '7500.50', factor: 10 },
-				{ batchId: s.newBatchId, price: null, factor: null }
-			]);
+				.select({ unitPrice: dispensings.unitPrice })
+				.from(dispensings)
+				.where(eq(dispensings.encounterId, s.encounterId))
+				.orderBy(dispensings.id);
+			expect(rows).toEqual([{ unitPrice: null }, { unitPrice: '5500.00' }]);
 		});
 	});
 });

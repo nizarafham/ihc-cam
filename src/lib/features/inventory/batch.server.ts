@@ -13,17 +13,13 @@ export type BatchRequest = {
 const keyOf = (batch: { itemId: number; batchNumber: string }) =>
 	`${batch.itemId}:${batch.batchNumber}`;
 
-// Item tanpa wajib batch selalu memakai batch NO_BATCH. Item wajib batch harus punya nomor dan kedaluwarsa (D-48).
+// Item tanpa batch selalu memakai batch NO_BATCH. Untuk item ber-batch, nomor batch dan kedaluwarsa
+// boleh kosong (D-71); tanpa nomor batch, stok dikelompokkan per tanggal kedaluwarsa.
 function normalize(request: BatchRequest): BatchInput {
 	if (!request.item.requiresBatch) {
 		return { itemId: request.item.id, batchNumber: NO_BATCH, expiresOn: null };
 	}
-	const batchNumber = request.batchNumber.trim();
-	if (!batchNumber || !request.expiresOn) {
-		throw new ValidationError(
-			'Nomor batch dan tanggal kedaluwarsa wajib diisi untuk item yang wajib batch.'
-		);
-	}
+	const batchNumber = request.batchNumber.trim() || request.expiresOn || NO_BATCH;
 	return { itemId: request.item.id, batchNumber, expiresOn: request.expiresOn };
 }
 

@@ -1,5 +1,6 @@
-import { boolean, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
-import { createdAt, foreignId, primaryId } from './columns.ts';
+import { boolean, decimal, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
+import { user } from './auth.ts';
+import { createdAt, foreignId, primaryId, userId } from './columns.ts';
 
 // Satuan diatur lewat aplikasi, bukan daftar tetap di kode (D-47).
 export const units = mysqlTable('units', {
@@ -51,5 +52,28 @@ export const itemUnits = mysqlTable(
 	(table) => [
 		index('item_units_item_idx').on(table.itemId),
 		index('item_units_unit_idx').on(table.unitId)
+	]
+);
+
+// Harga jual Farmasi CAM ke klinik tiap perusahaan, per satuan dasar item (D-72).
+// Tidak pernah diubah: harga baru = baris baru, harga berlaku = baris terakhir per perusahaan dan item.
+export const companyItemPrices = mysqlTable(
+	'company_item_prices',
+	{
+		id: primaryId(),
+		companyId: varchar({ length: 64 }).notNull(),
+		itemId: foreignId()
+			.notNull()
+			.references(() => inventoryItems.id),
+		unitPrice: decimal({ precision: 15, scale: 2 }).notNull(),
+		createdBy: userId()
+			.notNull()
+			.references(() => user.id),
+		createdAt: createdAt()
+	},
+	(table) => [
+		index('company_item_prices_company_item_idx').on(table.companyId, table.itemId),
+		index('company_item_prices_item_idx').on(table.itemId),
+		index('company_item_prices_created_by_idx').on(table.createdBy)
 	]
 );

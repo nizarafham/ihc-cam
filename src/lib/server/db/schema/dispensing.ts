@@ -21,6 +21,8 @@ export const dispensings = mysqlTable(
 			.references(() => itemUnits.id),
 		unitFactor: int({ unsigned: true }).notNull(),
 		qty: int({ unsigned: true }).notNull(),
+		// Harga perusahaan per satuan dasar saat diberikan (D-72). NULL jika harganya belum diatur.
+		unitPrice: decimal({ precision: 15, scale: 2 }),
 		instructions: varchar({ length: 500 }),
 		givenBy: userId()
 			.notNull()
@@ -39,8 +41,6 @@ export const dispensings = mysqlTable(
 	]
 );
 
-// Snapshot harga beli terakhir batch saat diberikan, apa adanya per satuan beli (D-49).
-// NULL jika batch tidak pernah dibeli, misalnya berasal dari stok awal.
 export const dispensingBatches = mysqlTable(
 	'dispensing_batches',
 	{
@@ -51,9 +51,7 @@ export const dispensingBatches = mysqlTable(
 		batchId: foreignId()
 			.notNull()
 			.references(() => inventoryBatches.id),
-		qtyBase: int({ unsigned: true }).notNull(),
-		purchaseUnitPrice: decimal({ precision: 15, scale: 2 }),
-		purchaseUnitFactor: int({ unsigned: true })
+		qtyBase: int({ unsigned: true }).notNull()
 	},
 	(table) => [
 		index('dispensing_batches_dispensing_idx').on(table.dispensingId),

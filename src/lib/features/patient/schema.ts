@@ -29,6 +29,11 @@ export const patientSchema = patientUpdateSchema.extend({
 	confirmDuplicate: z.boolean().default(false)
 });
 
+// Pasien yang dipindahkan dari perusahaan lain ke perusahaan di form (D-70).
+export const patientTransferSchema = z.object({
+	transferPatientId: z.coerce.number().int().positive()
+});
+
 export const patientSearchQuerySchema = z.object({
 	cari: z.string().trim().max(100).default('').catch('')
 });

@@ -99,6 +99,7 @@ export async function findRequestById(db: DbOrTx, requestId: number) {
 			status: stockRequests.status,
 			locationId: stockRequests.locationId,
 			companyId: clinics.companyId,
+			companyName: clinics.companyName,
 			clinicName: clinics.name,
 			note: stockRequests.note,
 			requestedAt: stockRequests.requestedAt,
@@ -158,7 +159,8 @@ export async function listShipments(db: DbOrTx, requestId: number) {
 			batchNumber: inventoryBatches.batchNumber,
 			expiresOn: inventoryBatches.expiresOn,
 			qtyShippedBase: stockRequestShipments.qtyShippedBase,
-			qtyReceivedBase: stockRequestShipments.qtyReceivedBase
+			qtyReceivedBase: stockRequestShipments.qtyReceivedBase,
+			unitPrice: stockRequestShipments.unitPrice
 		})
 		.from(stockRequestShipments)
 		.innerJoin(stockRequestItems, eq(stockRequestItems.id, stockRequestShipments.requestItemId))
@@ -238,7 +240,7 @@ export async function setApprovedQuantities(db: DbOrTx, rows: { id: number; qty:
 
 export async function insertShipments(
 	db: DbOrTx,
-	rows: { requestItemId: number; batchId: number; qtyShippedBase: number }[]
+	rows: { requestItemId: number; batchId: number; qtyShippedBase: number; unitPrice: string }[]
 ) {
 	if (rows.length === 0) return;
 	await db.insert(stockRequestShipments).values(rows);

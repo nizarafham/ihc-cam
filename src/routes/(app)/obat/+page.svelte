@@ -77,7 +77,7 @@
 						</Table.Cell>
 						<Table.Cell>{ITEM_TYPE_LABEL[item.itemType as ItemType]}</Table.Cell>
 						<Table.Cell>{item.baseUnitName}</Table.Cell>
-						<Table.Cell>{item.requiresBatch ? 'Wajib' : '-'}</Table.Cell>
+						<Table.Cell>{item.requiresBatch ? 'Ya' : '-'}</Table.Cell>
 						<Table.Cell>
 							<ActiveBadge isActive={item.isActive} />
 						</Table.Cell>

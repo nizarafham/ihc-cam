@@ -4,8 +4,8 @@ import { askConfirm, type ConfirmRequest } from './confirm.svelte.ts';
 
 type Fields = Record<string, unknown>;
 type ActionFormOptions<Out extends Fields, M, In extends Fields> = FormOptions<Out, M, In> & {
-	// Fungsi dipakai jika pertanyaannya bergantung pada isi formulir.
-	confirm: ConfirmRequest | ((data: Out) => ConfirmRequest);
+	// Fungsi dipakai jika pertanyaannya bergantung pada isi formulir atau tombol yang ditekan.
+	confirm: ConfirmRequest | ((data: Out, submitter: HTMLElement | null) => ConfirmRequest);
 	// Pemberitahuan jika aksi yang berhasil pindah ke halaman lain.
 	redirectText?: string;
 	onDone?: () => void;
@@ -19,10 +19,10 @@ export function actionForm<Out extends Fields, M, In extends Fields>(
 ) {
 	const form = superForm(initial, {
 		...options,
-		onSubmit: async ({ cancel }) => {
+		onSubmit: async ({ cancel, submitter }) => {
 			const { valid, data } = await form.validateForm();
 			if (!valid) return;
-			const request = typeof confirm === 'function' ? confirm(data) : confirm;
+			const request = typeof confirm === 'function' ? confirm(data, submitter) : confirm;
 			if (!(await askConfirm(request))) cancel();
 		},
 		onResult: ({ result }) => toastResult(result, redirectText),

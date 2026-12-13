@@ -122,7 +122,7 @@
 	{/if}
 	<div class="space-y-1 rounded-md border p-3 text-sm">
 		<p>Satuan dasar: <span class="font-medium">{locked.baseUnitName}</span></p>
-		<p>Wajib batch: <span class="font-medium">{$formData.requiresBatch ? 'Ya' : 'Tidak'}</span></p>
+		<p>Catat batch: <span class="font-medium">{$formData.requiresBatch ? 'Ya' : 'Tidak'}</span></p>
 		<p class="text-muted-foreground">Tidak bisa diubah karena item sudah punya transaksi stok.</p>
 	</div>
 {:else}
@@ -157,7 +157,7 @@
 			{#snippet children({ props })}
 				<div class="flex items-center gap-2">
 					<Checkbox {...props} bind:checked={$formData.requiresBatch} />
-					<Form.Label>Wajib batch dan tanggal kedaluwarsa</Form.Label>
+					<Form.Label>Catat batch dan tanggal kedaluwarsa</Form.Label>
 				</div>
 			{/snippet}
 		</Form.Control>

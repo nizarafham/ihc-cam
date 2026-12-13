@@ -10,8 +10,6 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import ItemPicker from '#lib/features/catalog/components/item-picker.svelte';
-	import { formatRupiah } from '#lib/format.ts';
-	import { toCents } from '#lib/money.ts';
 	import { receiptSchema, type ReceiptInput, type ReceiptLineInput } from '../schema.ts';
 
 	type ItemOption = {
@@ -52,16 +50,9 @@
 	const supplierLabel = $derived(
 		suppliers.find((supplier) => supplier.id === $formData.supplierId)?.name ?? 'Pilih pemasok'
 	);
-	const totalCents = $derived($formData.lines.reduce((sum, line) => sum + lineTotal(line), 0));
 
 	function emptyLine(): ReceiptLineInput {
-		return { itemId: 0, itemUnitId: 0, qty: 1, batchNumber: '', expiresOn: '', unitPrice: 0 };
-	}
-
-	function lineTotal(line: ReceiptLineInput): number {
-		const price = Number.isFinite(line.unitPrice) && line.unitPrice >= 0 ? line.unitPrice : 0;
-		const qty = Number.isInteger(line.qty) && line.qty > 0 ? line.qty : 0;
-		return toCents(price) * qty;
+		return { itemId: 0, itemUnitId: 0, qty: 1, expiresOn: '' };
 	}
 
 	function unitText(item: ItemOption, unit: { name: string; factor: number }) {
@@ -84,10 +75,10 @@
 		);
 	}
 
-	// Ganti item: satuan kembali ke satuan dasar, batch dikosongkan.
+	// Ganti item: satuan kembali ke satuan dasar, kedaluwarsa dikosongkan.
 	function selectItem(index: number, itemId: number) {
 		const baseUnit = itemById.get(itemId)?.units.find((unit) => unit.factor === 1);
-		updateLine(index, { itemId, itemUnitId: baseUnit?.id ?? 0, batchNumber: '', expiresOn: '' });
+		updateLine(index, { itemId, itemUnitId: baseUnit?.id ?? 0, expiresOn: '' });
 	}
 
 	function addLine() {
@@ -100,7 +91,7 @@
 </script>
 
 <form method="POST" class="space-y-6" use:enhance>
-	<div class="grid gap-4 sm:grid-cols-3">
+	<div class="grid gap-4 sm:grid-cols-2">
 		<div class="space-y-2">
 			<Label for="supplier">Pemasok</Label>
 			<Select.Root
@@ -124,17 +115,6 @@
 			{#if $errors.supplierId}<p class="text-sm text-destructive">{$errors.supplierId[0]}</p>{/if}
 		</div>
 		<div class="space-y-2">
-			<Label for="invoice">Nomor faktur pemasok</Label>
-			<Input
-				id="invoice"
-				bind:value={$formData.invoiceNumber}
-				aria-invalid={$errors.invoiceNumber ? true : undefined}
-			/>
-			{#if $errors.invoiceNumber}
-				<p class="text-sm text-destructive">{$errors.invoiceNumber[0]}</p>
-			{/if}
-		</div>
-		<div class="space-y-2">
 			<Label for="received-on">Tanggal terima</Label>
 			<Input
 				id="received-on"
@@ -144,7 +124,7 @@
 			/>
 			{#if $errors.receivedOn}<p class="text-sm text-destructive">{$errors.receivedOn[0]}</p>{/if}
 		</div>
-		<div class="space-y-2 sm:col-span-3">
+		<div class="space-y-2 sm:col-span-2">
 			<Label for="note">Catatan (opsional)</Label>
 			<Input id="note" bind:value={$formData.note} />
 		</div>
@@ -205,31 +185,9 @@
 						<p class="text-sm text-destructive">{lineErrors.itemUnitId[0]}</p>
 					{/if}
 				</div>
-				<div class="space-y-1 md:col-span-3">
-					<Label for="line-{index}-price">Harga beli per satuan</Label>
-					<Input
-						id="line-{index}-price"
-						type="number"
-						min="0"
-						step="0.01"
-						value={line.unitPrice}
-						oninput={(event: Event) => updateLine(index, { unitPrice: numberOf(event) })}
-					/>
-					{#if lineErrors?.unitPrice}
-						<p class="text-sm text-destructive">{lineErrors.unitPrice[0]}</p>
-					{/if}
-				</div>
 				{#if item?.requiresBatch}
-					<div class="space-y-1 md:col-span-4">
-						<Label for="line-{index}-batch">Nomor batch</Label>
-						<Input
-							id="line-{index}-batch"
-							value={line.batchNumber}
-							oninput={(event: Event) => updateLine(index, { batchNumber: textOf(event) })}
-						/>
-					</div>
 					<div class="space-y-1 md:col-span-3">
-						<Label for="line-{index}-expiry">Tanggal kedaluwarsa</Label>
+						<Label for="line-{index}-expiry">Kedaluwarsa (opsional)</Label>
 						<Input
 							id="line-{index}-expiry"
 							type="date"
@@ -241,8 +199,7 @@
 						{/if}
 					</div>
 				{/if}
-				<div class="flex items-end justify-between gap-2 md:col-span-12">
-					<p class="text-sm text-muted-foreground">Subtotal {formatRupiah(lineTotal(line))}</p>
+				<div class="flex items-end justify-end md:col-span-12">
 					<Button
 						type="button"
 						variant="destructive"
@@ -263,8 +220,7 @@
 		</Button>
 	</div>
 
-	<div class="flex flex-wrap items-center justify-between gap-4 border-t pt-4">
-		<p class="font-medium">Total {formatRupiah(totalCents)}</p>
+	<div class="flex justify-end border-t pt-4">
 		<Button type="submit" disabled={$submitting}>
 			{$submitting ? 'Menyimpan...' : 'Simpan penerimaan'}
 		</Button>

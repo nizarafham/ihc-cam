@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, like, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, ne, or } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
 import { containsPattern } from '#lib/server/db/like.ts';
-import { clinics, patients } from '#lib/server/db/schema/index.ts';
+import { alias } from 'drizzle-orm/mysql-core';
+import { clinics, patients, patientTransfers, user } from '#lib/server/db/schema/index.ts';
 
 // Satu perusahaan punya satu klinik (D-44), jadi join ini tidak menggandakan baris.
 const patientColumns = {
@@ -88,6 +89,32 @@ export async function listPatientsByIdentity(
 		.orderBy(asc(patients.id));
 }
 
+// Orang yang sama di perusahaan lain, untuk ditawarkan pindah (D-70). Hanya kolom untuk konfirmasi.
+export async function listPatientsElsewhere(
+	db: DbOrTx,
+	companyId: string,
+	identity: { name: string; birthDate: string }
+) {
+	return db
+		.select({
+			id: patients.id,
+			name: patients.name,
+			birthDate: patients.birthDate,
+			sex: patients.sex,
+			companyName: clinics.companyName
+		})
+		.from(patients)
+		.innerJoin(clinics, eq(clinics.companyId, patients.companyId))
+		.where(
+			and(
+				ne(patients.companyId, companyId),
+				eq(patients.name, identity.name),
+				eq(patients.birthDate, identity.birthDate)
+			)
+		)
+		.orderBy(asc(patients.id));
+}
+
 export async function lockPatient(tx: Tx, patientId: number) {
 	await tx
 		.select({ id: patients.id })
@@ -107,4 +134,54 @@ export async function insertPatient(
 
 export async function updatePatient(db: DbOrTx, patientId: number, values: PatientValues) {
 	await db.update(patients).set(values).where(eq(patients.id, patientId));
+}
+
+export type Employment = {
+	companyId: string;
+	employeeNumber: string | null;
+	department: string | null;
+};
+
+export async function updateEmployment(
+	db: DbOrTx,
+	patientId: number,
+	values: Employment & { email: string | null }
+) {
+	await db.update(patients).set(values).where(eq(patients.id, patientId));
+}
+
+export async function insertTransfer(
+	db: DbOrTx,
+	values: {
+		patientId: number;
+		fromCompanyId: string;
+		fromEmployeeNumber: string | null;
+		fromDepartment: string | null;
+		toCompanyId: string;
+		toEmployeeNumber: string | null;
+		toDepartment: string | null;
+		transferredBy: string;
+	}
+) {
+	await db.insert(patientTransfers).values(values);
+}
+
+const fromClinics = alias(clinics, 'from_clinics');
+const toClinics = alias(clinics, 'to_clinics');
+
+export async function listTransfers(db: DbOrTx, patientId: number) {
+	return db
+		.select({
+			id: patientTransfers.id,
+			fromCompanyName: fromClinics.companyName,
+			toCompanyName: toClinics.companyName,
+			transferredAt: patientTransfers.transferredAt,
+			transferrerName: user.name
+		})
+		.from(patientTransfers)
+		.innerJoin(fromClinics, eq(fromClinics.companyId, patientTransfers.fromCompanyId))
+		.innerJoin(toClinics, eq(toClinics.companyId, patientTransfers.toCompanyId))
+		.innerJoin(user, eq(user.id, patientTransfers.transferredBy))
+		.where(eq(patientTransfers.patientId, patientId))
+		.orderBy(desc(patientTransfers.transferredAt), desc(patientTransfers.id));
 }

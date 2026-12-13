@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { confirm, login, open } from './session.ts';
 
-// Dokter dan perawat klinik Satu memakai akun yang sama (D-69).
-const STAFF_SATU = 'klinik.satu@ihc.test';
+// Dokter dan perawat punya akun sendiri dengan hak yang sama (D-69).
+const STAFF_SATU = 'perawat.satu@ihc.test';
+const DOCTOR_SATU = 'dokter.satu@ihc.test';
 const PHARMACIST = 'farmasi.cam@ihc.test';
 const CLINIC_SATU = 'Klinik IHC Contoh Satu';
 const SUPPLY = { code: 'BHP-002', name: 'Sarung tangan' };
@@ -148,15 +149,19 @@ test('kunjungan tanpa dokter: biodata, asesmen, obat, selesai, stok berkurang (D
 });
 
 test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanpa diagnosis (D-66)', async ({
-	page
+	browser
 }) => {
-	await login(page, STAFF_SATU);
-	await registerVisit(page, uniquePatient('PASIEN DENGAN DOKTER'));
-	await fillAssessment(page, 'Demam dan batuk');
-	await page.getByRole('button', { name: 'Kirim ke dokter' }).click();
-	await confirm(page, 'Kirim');
-	await expect(page.getByText('Menunggu dokter').first()).toBeVisible();
+	const nurse = await browser.newPage();
+	await login(nurse, STAFF_SATU);
+	const path = await registerVisit(nurse, uniquePatient('PASIEN DENGAN DOKTER'));
+	await fillAssessment(nurse, 'Demam dan batuk');
+	await nurse.getByRole('button', { name: 'Kirim ke dokter' }).click();
+	await confirm(nurse, 'Kirim');
+	await expect(nurse.getByText('Menunggu dokter').first()).toBeVisible();
 
+	const page = await browser.newPage();
+	await login(page, DOCTOR_SATU);
+	await open(page, path);
 	await page.getByRole('button', { name: 'Mulai periksa' }).click();
 	await confirm(page, 'Mulai periksa');
 	await page.getByLabel('Subjective').fill('Demam 2 hari, batuk kering');
@@ -237,7 +242,7 @@ test('PIC ditolak dan klinik lain mendapat 404 (ERR-17)', async ({ browser }) =>
 	expect((await pic.goto(path))?.status()).toBe(403);
 
 	const otherClinic = await browser.newPage();
-	await login(otherClinic, 'klinik.dua@ihc.test');
+	await login(otherClinic, 'perawat.dua@ihc.test');
 	expect((await otherClinic.goto(path))?.status()).toBe(404);
 
 	await cancelVisit(staff);
@@ -290,4 +295,43 @@ test('hover di antrean tidak memuat rekam medis, karena akan tercatat sebagai ak
 	await expect(heading(page, patient.name)).toBeVisible();
 	expect(loaded.filter((pathname) => pathname.startsWith(path))).not.toEqual([]);
 	await cancelVisit(page);
+});
+
+test('pasien pindah perusahaan: riwayat tetap satu, klinik lama tidak lagi membukanya (D-70)', async ({
+	browser
+}) => {
+	const oldClinic = await browser.newPage();
+	await login(oldClinic, STAFF_SATU);
+	const patient = uniquePatient('PASIEN PINDAH');
+	const oldVisitPath = await registerVisit(oldClinic, patient);
+	await cancelVisit(oldClinic);
+	await oldClinic.getByRole('link', { name: 'Biodata dan riwayat pasien' }).click();
+	await oldClinic.waitForURL(/\/kunjungan\/pasien\/\d+$/);
+	const patientPath = new URL(oldClinic.url()).pathname;
+
+	const newClinic = await browser.newPage();
+	await login(newClinic, 'perawat.dua@ihc.test');
+	await open(newClinic, '/kunjungan/baru');
+	await newClinic.getByLabel('NIK karyawan').fill(`${patient.employeeNumber}-B`);
+	await newClinic.getByLabel('Nama', { exact: true }).fill(patient.name);
+	await newClinic.getByLabel('Tanggal lahir').fill(patient.birthDate);
+	await choose(newClinic, 'Jenis kelamin', patient.sex);
+	await newClinic.getByRole('button', { name: 'Simpan dan mulai' }).click();
+	await confirm(newClinic, 'Simpan dan mulai');
+	await expect(newClinic.getByText('terdaftar di PT CONTOH SATU')).toBeVisible();
+	await newClinic.getByRole('button', { name: 'Pindahkan dan mulai' }).click();
+	await confirm(newClinic, 'Pindahkan dan mulai');
+	await expect(heading(newClinic, patient.name)).toBeVisible();
+	await cancelVisit(newClinic);
+
+	await open(newClinic, patientPath);
+	await expect(newClinic.getByText('PT CONTOH SATU → PT CONTOH DUA')).toBeVisible();
+	await expect(newClinic.getByRole('row').filter({ hasText: CLINIC_SATU })).toHaveCount(1);
+	await expect(newClinic.getByRole('row').filter({ hasText: 'Klinik IHC Contoh Dua' })).toHaveCount(
+		1
+	);
+	expect((await newClinic.goto(oldVisitPath))?.status()).toBe(200);
+
+	expect((await oldClinic.goto(patientPath))?.status()).toBe(404);
+	expect((await oldClinic.goto(oldVisitPath))?.status()).toBe(200);
 });

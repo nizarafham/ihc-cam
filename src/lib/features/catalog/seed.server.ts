@@ -1,6 +1,6 @@
 // Master satuan dan item dummy untuk `pnpm db:seed`. Hanya dipanggil dari scripts/seed.ts.
 import { SEED_REASON } from '#lib/features/account/seed.server.ts';
-import { recordAudit } from '#lib/server/audit.ts';
+import { recordAudit, recordAudits } from '#lib/server/audit.ts';
 import type { Db, Tx } from '#lib/server/db/create-db.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY, ITEM_TYPE } from './constants.ts';
 import * as repository from './repository.server.ts';
@@ -72,6 +72,15 @@ const SEED_ITEMS: SeedItem[] = [
 ];
 
 export type SeededItems = Map<string, { itemId: number; itemUnitIds: Map<string, number> }>;
+
+// Harga dummy per satuan dasar untuk dua perusahaan contoh; perusahaan kedua lebih mahal (D-72).
+const SEED_PRICES: { code: string; prices: readonly [string, string] }[] = [
+	{ code: 'OBT-001', prices: ['500.00', '800.00'] },
+	{ code: 'OBT-002', prices: ['1500.00', '2000.00'] },
+	{ code: 'BHP-001', prices: ['2500.00', '3000.00'] },
+	{ code: 'BHP-002', prices: ['1500.00', '1800.00'] },
+	{ code: 'BHP-003', prices: ['3000.00', '3500.00'] }
+];
 
 // Hanya menambah satuan dan item yang belum ada. Item yang sudah ada tidak diubah.
 export async function seedCatalog(db: Db): Promise<{ created: number; items: SeededItems }> {
@@ -149,4 +158,44 @@ async function loadSeededItems(db: Db, codes: string[]): Promise<SeededItems> {
 			return [item.code, { itemId: item.id, itemUnitIds }];
 		})
 	);
+}
+
+// Hanya mengisi harga yang belum ada untuk perusahaan dan item itu.
+export async function seedPrices(
+	db: Db,
+	options: { actorUserId: string; companyIds: readonly [string, string]; items: SeededItems }
+): Promise<{ created: number }> {
+	return db.transaction(async (tx) => {
+		const itemIds = [...options.items.values()].map((item) => item.itemId);
+		const existing = await repository.listCurrentPrices(tx, {
+			itemIds,
+			companyIds: [...options.companyIds]
+		});
+		const priced = new Set(existing.map((row) => `${row.companyId}:${row.itemId}`));
+		const rows = SEED_PRICES.flatMap((seed) => {
+			const item = options.items.get(seed.code);
+			if (!item) throw new Error(`Item seed ${seed.code} tidak ada`);
+			return options.companyIds.map((companyId, index) => ({
+				companyId,
+				itemId: item.itemId,
+				unitPrice: seed.prices[index] ?? seed.prices[0],
+				createdBy: options.actorUserId
+			}));
+		}).filter((row) => !priced.has(`${row.companyId}:${row.itemId}`));
+		await repository.insertPrices(tx, rows);
+		await recordAudits(
+			tx,
+			rows.map((row) => ({
+				actorUserId: null,
+				actorRole: null,
+				action: AUDIT_ACTION.ITEM_PRICE_SET,
+				entityType: AUDIT_ENTITY.ITEM,
+				entityId: String(row.itemId),
+				companyId: row.companyId,
+				after: { unitPrice: row.unitPrice },
+				reason: SEED_REASON
+			}))
+		);
+		return { created: rows.length };
+	});
 }

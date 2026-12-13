@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { confirm, login, notice, open } from './session.ts';
 
 const PHARMACIST = 'farmasi.cam@ihc.test';
-const CLINIC_STAFF = 'klinik.satu@ihc.test';
+const CLINIC_STAFF = 'perawat.satu@ihc.test';
 const ITEM = { code: 'BHP-001', name: 'Kasa steril' };
 
 // Test berikutnya memakai permintaan dan penerimaan yang dibuat test pertama.
@@ -41,15 +41,13 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await open(pharmacist, '/stok/penerimaan/baru');
 	await pharmacist.getByLabel('Pemasok', { exact: true }).click();
 	await pharmacist.getByRole('option', { name: 'PT PEMASOK CONTOH' }).click();
-	await pharmacist.getByLabel('Nomor faktur pemasok').fill(`FKT-E2E-${Date.now()}`);
 	await pickItem(pharmacist, ITEM.code);
 	await pharmacist.getByLabel('Jumlah', { exact: true }).fill('2');
 	await pharmacist.getByLabel('Satuan', { exact: true }).click();
 	await pharmacist.getByRole('option', { name: /^box/ }).click();
-	await pharmacist.getByLabel('Harga beli per satuan').fill('25000');
 	await pharmacist.getByRole('button', { name: 'Simpan penerimaan' }).click();
 	await confirm(pharmacist, 'Simpan penerimaan');
-	await expect(pharmacist.getByRole('heading', { name: /^Faktur FKT-E2E-/ })).toBeVisible();
+	await expect(pharmacist.getByRole('heading', { name: /^Penerimaan #\d+/ })).toBeVisible();
 	receiptPath = new URL(pharmacist.url()).pathname;
 	expect(await readStock(pharmacist, ITEM.code)).toBe(warehouseBefore + 20);
 
@@ -86,6 +84,9 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await expect(nurse.getByRole('heading', { name: /Diterima$/ })).toBeVisible();
 	const row = nurse.getByRole('row').filter({ hasText: ITEM.code });
 	await expect(row.getByRole('cell').last()).toHaveText('2 pcs');
+	// Harga Kasa steril untuk PT CONTOH SATU dari seed: Rp2.500 per pcs (D-72).
+	const total = nurse.getByRole('row').filter({ hasText: 'Total nilai kiriman' });
+	await expect(total).toContainText(/Rp\s25\.000/);
 
 	expect(await readStock(pharmacist, ITEM.code)).toBe(warehouseBefore + 20 - 10);
 	expect(await readStock(nurse, ITEM.code)).toBe(clinicBefore + 8);
@@ -100,7 +101,7 @@ test('Purchasing melihat penerimaan dan surat jalan tanpa tombol aksi (D-49, D-5
 	await expect(page.getByRole('heading', { name: 'Penerimaan barang' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Catat penerimaan' })).toHaveCount(0);
 	await page.goto(receiptPath);
-	await expect(page.getByRole('heading', { name: /^Faktur FKT-E2E-/ })).toBeVisible();
+	await expect(page.getByRole('heading', { name: /^Penerimaan #\d+/ })).toBeVisible();
 
 	await page.goto('/stok/permintaan');
 	await expect(page.getByRole('link', { name: 'Buat permintaan' })).toHaveCount(0);
@@ -123,7 +124,7 @@ test('Dokter/Perawat ditolak di stok awal dan penyesuaian (AC-INV-08)', async ({
 });
 
 test('klinik lain mendapat 404 untuk permintaan klinik Satu (ERR-17)', async ({ page }) => {
-	await login(page, 'klinik.dua@ihc.test');
+	await login(page, 'perawat.dua@ihc.test');
 
 	const response = await page.goto(requestPath);
 	expect(response?.status()).toBe(404);
@@ -146,4 +147,30 @@ test('form edit menampilkan nilai baru setelah disimpan, bukan nilai lama', asyn
 
 	await row.getByRole('button', { name: 'Edit' }).click();
 	await expect(phone).toHaveValue(value);
+});
+
+test('Farmasi CAM mengatur harga per perusahaan tanpa mengubah harga perusahaan lain (D-72)', async ({
+	page
+}) => {
+	await login(page, PHARMACIST);
+	await page.goto('/obat?cari=BHP-002');
+	await page
+		.getByRole('row')
+		.filter({ hasText: 'BHP-002' })
+		.getByRole('link', { name: 'Lihat' })
+		.click();
+	await page.waitForLoadState('networkidle');
+	const price = `${1000 + (Date.now() % 1000)}`;
+	const dua = page.getByRole('row').filter({ hasText: 'PT CONTOH DUA' });
+	const satu = page.getByRole('row').filter({ hasText: 'PT CONTOH SATU' });
+	const satuBefore = await satu.getByLabel('Harga PT CONTOH SATU').inputValue();
+
+	await dua.getByLabel('Harga PT CONTOH DUA').fill(price);
+	await dua.getByRole('button', { name: 'Simpan' }).click();
+	await confirm(page, 'Simpan');
+	await expect(notice(page, 'success')).toContainText('Harga disimpan.');
+	await page.reload();
+	await page.waitForLoadState('networkidle');
+	await expect(dua.getByLabel('Harga PT CONTOH DUA')).toHaveValue(price);
+	await expect(satu.getByLabel('Harga PT CONTOH SATU')).toHaveValue(satuBefore);
 });
