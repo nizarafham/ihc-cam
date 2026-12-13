@@ -23,7 +23,8 @@ import {
 	AUDIT_ENTITY,
 	ENCOUNTER_STATUS,
 	ENDED_STATUSES,
-	FOLLOW_UP_STATUS
+	FOLLOW_UP_STATUS,
+	type Outcome
 } from './constants.ts';
 import { visitDurations } from './durations.ts';
 import { cancelFollowUpsOnTransfer, completeFollowUp } from './follow-up.server.ts';
@@ -159,6 +160,36 @@ export async function listVisitHistory(
 		{ ...companyScope(actor), statuses: ENDED_STATUSES, patientId: null, search, range },
 		paging
 	);
+}
+
+// Untuk PIC: hanya kunjungan selesai di perusahaannya, dengan tanggal dan hasil saja.
+// Keluhan, diagnosis, obat, dan catatan tidak pernah dikirim (D-75).
+export async function listVisitOutcomes(
+	actor: Actor,
+	{ search, range, paging }: ListQuery & { search: string }
+) {
+	const { visits, total } = await pageOfHistory(
+		{
+			...companyScope(actor),
+			statuses: [ENCOUNTER_STATUS.FINISHED],
+			patientId: null,
+			search,
+			range
+		},
+		paging
+	);
+	return {
+		visits: visits.map((visit) => ({
+			id: visit.id,
+			patientName: visit.patientName,
+			employeeNumber: visit.employeeNumber,
+			department: visit.department,
+			checkedInAt: visit.checkedInAt,
+			endedAt: visit.endedAt,
+			outcome: visit.outcome as Outcome | null
+		})),
+		total
+	};
 }
 
 // Semua kunjungan satu pasien, termasuk yang masih berjalan dan yang di perusahaan sebelumnya (D-70).

@@ -1,8 +1,8 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import type { DbOrTx } from '#lib/server/db/create-db.ts';
 import { encounterLetters, user } from '#lib/server/db/schema/index.ts';
-import type { LetterType } from './constants.ts';
+import { LETTER_TYPE, type LetterType } from './constants.ts';
 import type { LetterContent } from './schema.ts';
 
 const issuers = alias(user, 'issuers');
@@ -25,6 +25,21 @@ export async function listLetters(db: DbOrTx, encounterId: number) {
 		.innerJoin(issuers, eq(issuers.id, encounterLetters.issuedBy))
 		.leftJoin(voiders, eq(voiders.id, encounterLetters.voidedBy))
 		.where(eq(encounterLetters.encounterId, encounterId))
+		.orderBy(asc(encounterLetters.id));
+}
+
+export async function listActiveSickLeaves(db: DbOrTx, encounterIds: number[]) {
+	if (encounterIds.length === 0) return [];
+	return db
+		.select({ encounterId: encounterLetters.encounterId, content: encounterLetters.content })
+		.from(encounterLetters)
+		.where(
+			and(
+				inArray(encounterLetters.encounterId, encounterIds),
+				eq(encounterLetters.type, LETTER_TYPE.SICK_LEAVE),
+				isNull(encounterLetters.voidedAt)
+			)
+		)
 		.orderBy(asc(encounterLetters.id));
 }
 

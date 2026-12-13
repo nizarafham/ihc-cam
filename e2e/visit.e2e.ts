@@ -6,6 +6,7 @@ const STAFF_SATU = 'perawat.satu@ihc.test';
 const DOCTOR_SATU = 'dokter.satu@ihc.test';
 const PHARMACIST = 'farmasi.cam@ihc.test';
 const ADMIN_SATU = 'admin.satu@ihc.test';
+const PIC_SATU = 'pic.satu@ihc.test';
 const CLINIC_SATU = 'Klinik IHC Contoh Satu';
 const SUPPLY = { code: 'BHP-002', name: 'Sarung tangan' };
 
@@ -75,6 +76,17 @@ async function fillAssessment(page: Page, complaint: string) {
 	await expect(page.getByText('Asesmen disimpan.')).toBeVisible();
 }
 
+async function finishVisit(page: Page, closingNote: string) {
+	await page.getByRole('button', { name: 'Selesaikan kunjungan' }).click();
+	const dialog = page.getByRole('dialog');
+	await choose(page, 'Hasil kunjungan', 'Pulang');
+	await dialog.getByLabel('Catatan penutup').fill(closingNote);
+	await dialog.getByRole('button', { name: 'Selesai dan kunci' }).click();
+	await confirm(page, 'Selesai dan kunci');
+	await expect(dialog).toBeHidden();
+	await expect(page.getByText(/^Pulang,/)).toBeVisible();
+}
+
 async function cancelVisit(page: Page) {
 	await page.getByRole('button', { name: 'Batalkan kunjungan' }).click();
 	const dialog = page.getByRole('alertdialog');
@@ -133,14 +145,7 @@ test('kunjungan tanpa dokter: biodata, asesmen, obat, selesai, stok berkurang (D
 	await confirm(staff, 'Berikan obat');
 	await expect(staff.getByText(`${SUPPLY.name}, 3 pasang`)).toBeVisible();
 
-	await finish.click();
-	const dialog = staff.getByRole('dialog');
-	await choose(staff, 'Hasil kunjungan', 'Pulang');
-	await dialog.getByLabel('Catatan penutup').fill('Luka dibersihkan dan dibalut');
-	await dialog.getByRole('button', { name: 'Selesai dan kunci' }).click();
-	await confirm(staff, 'Selesai dan kunci');
-	await expect(dialog).toBeHidden();
-	await expect(staff.getByText(/^Pulang,/)).toBeVisible();
+	await finishVisit(staff, 'Luka dibersihkan dan dibalut');
 	await expect(staff.getByRole('button', { name: 'Simpan asesmen' })).toHaveCount(0);
 
 	await open(staff, `/kunjungan/riwayat?cari=${patient.employeeNumber}`);
@@ -189,14 +194,7 @@ test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanp
 	await confirm(page, 'Buat surat');
 	await expect(page.getByRole('dialog')).toBeHidden();
 
-	await page.getByRole('button', { name: 'Selesaikan kunjungan' }).click();
-	const dialog = page.getByRole('dialog');
-	await choose(page, 'Hasil kunjungan', 'Pulang');
-	await dialog.getByLabel('Catatan penutup').fill('Istirahat di rumah');
-	await dialog.getByRole('button', { name: 'Selesai dan kunci' }).click();
-	await confirm(page, 'Selesai dan kunci');
-	await expect(dialog).toBeHidden();
-	await expect(page.getByText(/^Pulang,/)).toBeVisible();
+	await finishVisit(page, 'Istirahat di rumah');
 
 	await page.getByRole('link', { name: 'PDF' }).click();
 	await expect(heading(page, 'Surat keterangan sakit')).toBeVisible();
@@ -388,4 +386,48 @@ test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di k
 	await submitDialog(reason, 'Batalkan');
 	await expect(staff.getByText('Salah pilih tindakan')).toBeVisible();
 	await cancelVisit(staff);
+});
+
+test('PIC melihat ringkasan MCU perusahaannya dan kunjungan IHC tanpa keluhan (D-75)', async ({
+	browser
+}) => {
+	const staff = await browser.newPage();
+	await login(staff, STAFF_SATU);
+	const patient = uniquePatient('PASIEN UNTUK PIC');
+	await registerVisit(staff, patient);
+	await fillAssessment(staff, 'Keluhan rahasia pasien');
+	await finishVisit(staff, 'Catatan penutup rahasia');
+
+	const pic = await browser.newPage();
+	await login(pic, PIC_SATU);
+	await open(pic, `/pic/kunjungan?cari=${patient.employeeNumber}`);
+	await expect(pic.getByRole('row').filter({ hasText: patient.name })).toContainText('Pulang');
+	await expect(pic.getByText('Keluhan rahasia pasien')).toHaveCount(0);
+	await expect(pic.getByText('Catatan penutup rahasia')).toHaveCount(0);
+
+	// AHMAD FAUZI pindah dari PT CONTOH DUA: MCU di PT sebelumnya tidak tampil (D-10).
+	await open(pic, '/pic/karyawan?cari=AHMAD');
+	await pic
+		.getByRole('row')
+		.filter({ hasText: 'AHMAD FAUZI' })
+		.getByRole('link', { name: 'Riwayat MCU' })
+		.click();
+	await expect(heading(pic, 'AHMAD FAUZI')).toBeVisible();
+	await expect(pic.getByText('Tekanan darah terkontrol')).toBeVisible();
+	await expect(pic.getByText('Hipertensi tidak terkontrol')).toHaveCount(0);
+});
+
+test('beranda klinik menampilkan angka ringkas; Admin IHC tanpa tautan ke rekam medis (D-76)', async ({
+	browser
+}) => {
+	const staff = await browser.newPage();
+	await login(staff, STAFF_SATU);
+	await expect(staff.getByText('Ringkasan klinik')).toBeVisible();
+	await expect(staff.getByText('Menunggu dokter')).toBeVisible();
+	await expect(staff.getByRole('link', { name: 'Lihat' })).toHaveCount(4);
+
+	const admin = await browser.newPage();
+	await login(admin, ADMIN_SATU);
+	await expect(admin.getByText('Kontrol jatuh tempo')).toBeVisible();
+	await expect(admin.getByRole('link', { name: 'Lihat' })).toHaveCount(0);
 });

@@ -8,6 +8,29 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const clinicTiles = $derived(
+		data.clinic
+			? [
+					{
+						label: 'Kunjungan berjalan',
+						value: data.clinic.activeVisits,
+						href: resolve('/(app)/kunjungan')
+					},
+					{
+						label: 'Menunggu dokter',
+						value: data.clinic.waitingDoctor,
+						href: resolve('/(app)/kunjungan')
+					},
+					{
+						label: 'Kontrol jatuh tempo',
+						value: data.clinic.followUpsDue,
+						href: resolve('/(app)/kunjungan/follow-up')
+					},
+					{ label: 'Stok menipis', value: data.clinic.lowStock, href: resolve('/(app)/stok') }
+				]
+			: []
+	);
 </script>
 
 <svelte:head>
@@ -30,6 +53,27 @@
 			{/each}
 		</Card.Content>
 	</Card.Root>
+
+	{#if data.clinic}
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>Ringkasan klinik</Card.Title>
+			</Card.Header>
+			<Card.Content class="grid gap-4 sm:grid-cols-2">
+				{#each clinicTiles as tile (tile.label)}
+					<div class="flex items-center justify-between gap-2 rounded-md border p-3">
+						<div>
+							<p class="text-sm text-muted-foreground">{tile.label}</p>
+							<p class="text-2xl font-semibold">{formatNumber(tile.value)}</p>
+						</div>
+						{#if data.clinic.canOpenPages}
+							<ViewButton href={tile.href} />
+						{/if}
+					</div>
+				{/each}
+			</Card.Content>
+		</Card.Root>
+	{/if}
 
 	{#if data.lowStockCount !== null}
 		<Card.Root>

@@ -47,6 +47,21 @@ export async function listLetters(encounterId: number) {
 	return letters.map((letter) => ({ ...letter, type: letter.type as LetterType }));
 }
 
+export type RestPeriod = { restFrom: string; restUntil: string; restDays: number };
+
+// Masa istirahat dari surat sakit yang tidak dibatalkan, per kunjungan. Surat terbaru yang dipakai.
+export async function listRestPeriods(encounterIds: number[]): Promise<Map<number, RestPeriod>> {
+	const letters = await repository.listActiveSickLeaves(db, encounterIds);
+	const periods = new Map<number, RestPeriod>();
+	for (const letter of letters) {
+		const content = letterContentSchema.parse(letter.content);
+		if (content.type !== LETTER_TYPE.SICK_LEAVE) continue;
+		const { restFrom, restUntil, restDays } = content;
+		periods.set(letter.encounterId, { restFrom, restUntil, restDays });
+	}
+	return periods;
+}
+
 export async function getLetter(
 	actor: Actor,
 	encounterId: number,

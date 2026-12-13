@@ -13,7 +13,7 @@ import type { Tx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
 import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { resolveBatch } from './batch.server.ts';
-import { AUDIT_ACTION, AUDIT_ENTITY, NO_BATCH } from './constants.ts';
+import { AUDIT_ACTION, AUDIT_ENTITY, LOCATION_KIND, NO_BATCH } from './constants.ts';
 import { isExpired } from './fefo.ts';
 import { postLedger } from './ledger.server.ts';
 import { canAccessLocation, findAccessibleLocation, locationName } from './location.server.ts';
@@ -133,6 +133,16 @@ export async function getLowStock(actor: Actor, paging: Paging) {
 
 export async function countLowStock(): Promise<number> {
 	return repository.countLowStock(db, null);
+}
+
+// Stok menipis di klinik dalam scope actor, untuk beranda klinik (D-76).
+export async function countClinicLowStock(actor: Actor): Promise<number> {
+	const locations = await listLocations(actor);
+	const clinicIds = locations
+		.filter((location) => location.kind === LOCATION_KIND.CLINIC)
+		.map((location) => location.id);
+	if (clinicIds.length === 0) return 0;
+	return repository.countLowStock(db, clinicIds);
 }
 
 // ---- Stok minimum per item per lokasi (D-54)

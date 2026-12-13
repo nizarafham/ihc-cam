@@ -1,3 +1,5 @@
+import { ROLE, type Role } from '#lib/features/account/constants.ts';
+
 export const ENCOUNTER_STATUS = {
 	IN_NURSING: 'IN_NURSING',
 	WAITING_DOCTOR: 'WAITING_DOCTOR',
@@ -157,3 +159,6 @@ export const AUDIT_ENTITY = {
 	ENCOUNTER: 'ihc_encounter',
 	FOLLOW_UP: 'follow_up'
 } as const;
+
+// Beranda klinik untuk dokter, perawat, dan Admin IHC: hanya jumlah, tanpa data pasien (D-76).
+export const CLINIC_DASHBOARD_ROLES: readonly Role[] = [ROLE.CLINIC_STAFF, ROLE.IHC_ADMIN];

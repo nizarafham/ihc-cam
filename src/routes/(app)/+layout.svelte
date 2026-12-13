@@ -7,6 +7,7 @@
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import HouseIcon from '@lucide/svelte/icons/house';
+	import IdCardIcon from '@lucide/svelte/icons/id-card';
 	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import PackageIcon from '@lucide/svelte/icons/package';
@@ -23,6 +24,7 @@
 	import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
 	import { STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
 	import { RECORD_VIEWER_ROLES } from '#lib/features/patient/constants.ts';
+	import { PIC_ROLES } from '#lib/features/pic/constants.ts';
 	import { PROCEDURE_MANAGER_ROLES } from '#lib/features/procedure/constants.ts';
 	import { RECEIPT_VIEWER_ROLES } from '#lib/features/purchasing/constants.ts';
 	import { REQUEST_VIEWER_ROLES } from '#lib/features/stock-request/constants.ts';
@@ -51,6 +53,13 @@
 			label: 'Jadwal Kontrol',
 			icon: CalendarClockIcon,
 			roles: RECORD_VIEWER_ROLES
+		},
+		{ route: '/(app)/pic/karyawan', label: 'Karyawan', icon: IdCardIcon, roles: PIC_ROLES },
+		{
+			route: '/(app)/pic/kunjungan',
+			label: 'Kunjungan IHC',
+			icon: StethoscopeIcon,
+			roles: PIC_ROLES
 		},
 		{ route: '/(app)/obat', label: 'Obat dan BHP', icon: PillIcon, roles: CATALOG_MANAGER_ROLES },
 		{
