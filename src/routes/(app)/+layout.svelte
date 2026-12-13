@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import type { PageRouteId } from '$app/types';
+	import BandageIcon from '@lucide/svelte/icons/bandage';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
 	import HistoryIcon from '@lucide/svelte/icons/history';
@@ -22,6 +23,7 @@
 	import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
 	import { STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
 	import { RECORD_VIEWER_ROLES } from '#lib/features/patient/constants.ts';
+	import { PROCEDURE_MANAGER_ROLES } from '#lib/features/procedure/constants.ts';
 	import { RECEIPT_VIEWER_ROLES } from '#lib/features/purchasing/constants.ts';
 	import { REQUEST_VIEWER_ROLES } from '#lib/features/stock-request/constants.ts';
 	import { RETURN_VIEWER_ROLES } from '#lib/features/stock-return/constants.ts';
@@ -51,6 +53,12 @@
 			roles: RECORD_VIEWER_ROLES
 		},
 		{ route: '/(app)/obat', label: 'Obat dan BHP', icon: PillIcon, roles: CATALOG_MANAGER_ROLES },
+		{
+			route: '/(app)/tindakan',
+			label: 'Tindakan',
+			icon: BandageIcon,
+			roles: PROCEDURE_MANAGER_ROLES
+		},
 		{ route: '/(app)/stok', label: 'Stok', icon: PackageIcon, roles: STOCK_VIEWER_ROLES },
 		{
 			route: '/(app)/stok/permintaan',

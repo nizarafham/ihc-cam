@@ -81,6 +81,12 @@ async function requireMoveConditions(tx: Tx, encounter: LockedEncounter, input: 
 	) {
 		throw new ValidationError('Masih ada obat yang diberikan. Batalkan pemberian obatnya dulu.');
 	}
+	if (
+		input.to === ENCOUNTER_STATUS.CANCELLED &&
+		(await repository.hasActiveProcedure(tx, encounter.id))
+	) {
+		throw new ValidationError('Masih ada tindakan yang dicatat. Batalkan tindakannya dulu.');
+	}
 }
 
 function moveValues(actor: Actor, input: MoveInput, now: Date): EncounterChanges | undefined {

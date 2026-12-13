@@ -55,7 +55,7 @@ src/
   lib/
     components/ui/               # shadcn-svelte, hanya lewat CLI
     components/shared/
-    features/<fitur>/            # account, catalog, inventory, purchasing, stock-request, stock-return, patient, encounter, dispensing, letter, pic
+    features/<fitur>/            # account, catalog, inventory, purchasing, stock-request, stock-return, patient, encounter, dispensing, procedure, letter, pic
       components/                # komponen Svelte milik fitur
       schema.ts                  # zod, dipakai client dan server
       constants.ts               # status dan jenis transaksi

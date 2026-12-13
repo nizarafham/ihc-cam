@@ -19,6 +19,7 @@ import {
 import type { getEncounter } from '#lib/features/encounter/service.server.ts';
 import { referralDraft } from '#lib/features/letter/referral-draft.ts';
 import { referralSchema, sickLeaveSchema } from '#lib/features/letter/schema.ts';
+import { performProcedureSchema } from '#lib/features/procedure/schema.ts';
 
 type Detail = Awaited<ReturnType<typeof getEncounter>>;
 type Dispensings = Awaited<ReturnType<typeof listDispensings>>;
@@ -57,44 +58,66 @@ function soapValues({ soap, diagnoses }: Detail): Partial<SoapInput> {
 export async function visitForms(detail: Detail, dispensings: Dispensings) {
 	const { permissions } = detail;
 	const today = todayInJakarta();
-	const [assessment, soap, finish, note, addendum, dispense, fitness, sickLeave, referral] =
-		await Promise.all([
-			permissions.canEditAssessment
-				? superValidate(assessmentValues(detail.assessment), zod4(assessmentSchema), {
-						id: 'asesmen',
-						errors: false
-					})
-				: null,
-			permissions.canExamine
-				? superValidate(soapValues(detail), zod4(soapSchema), { id: 'soap', errors: false })
-				: null,
-			permissions.canFinish
-				? superValidate({ outcome: '' as FinishInput['outcome'] }, zod4(finishSchema), {
-						id: 'selesai',
-						errors: false
-					})
-				: null,
-			permissions.canCare ? superValidate(zod4(progressNoteSchema), { id: 'catatan' }) : null,
-			permissions.canAddendum ? superValidate(zod4(addendumSchema), { id: 'addendum' }) : null,
-			permissions.canCare ? superValidate(zod4(dispenseSchema), { id: 'obat' }) : null,
-			permissions.canExamine
-				? superValidate({ statusAfter: '' as FitnessInput['statusAfter'] }, zod4(fitnessSchema), {
-						id: 'kelayakan',
-						errors: false
-					})
-				: null,
-			permissions.canIssueLetter
-				? superValidate({ restFrom: today, restUntil: today }, zod4(sickLeaveSchema), {
-						id: 'suratSakit',
-						errors: false
-					})
-				: null,
-			permissions.canIssueLetter
-				? superValidate(referralDraft({ soap: detail.soap, dispensings }), zod4(referralSchema), {
-						id: 'suratRujukan',
-						errors: false
-					})
-				: null
-		]);
-	return { assessment, soap, finish, note, addendum, dispense, fitness, sickLeave, referral };
+	const [
+		assessment,
+		soap,
+		finish,
+		note,
+		addendum,
+		dispense,
+		procedure,
+		fitness,
+		sickLeave,
+		referral
+	] = await Promise.all([
+		permissions.canEditAssessment
+			? superValidate(assessmentValues(detail.assessment), zod4(assessmentSchema), {
+					id: 'asesmen',
+					errors: false
+				})
+			: null,
+		permissions.canExamine
+			? superValidate(soapValues(detail), zod4(soapSchema), { id: 'soap', errors: false })
+			: null,
+		permissions.canFinish
+			? superValidate({ outcome: '' as FinishInput['outcome'] }, zod4(finishSchema), {
+					id: 'selesai',
+					errors: false
+				})
+			: null,
+		permissions.canCare ? superValidate(zod4(progressNoteSchema), { id: 'catatan' }) : null,
+		permissions.canAddendum ? superValidate(zod4(addendumSchema), { id: 'addendum' }) : null,
+		permissions.canCare ? superValidate(zod4(dispenseSchema), { id: 'obat' }) : null,
+		permissions.canCare ? superValidate(zod4(performProcedureSchema), { id: 'tindakan' }) : null,
+		permissions.canExamine
+			? superValidate({ statusAfter: '' as FitnessInput['statusAfter'] }, zod4(fitnessSchema), {
+					id: 'kelayakan',
+					errors: false
+				})
+			: null,
+		permissions.canIssueLetter
+			? superValidate({ restFrom: today, restUntil: today }, zod4(sickLeaveSchema), {
+					id: 'suratSakit',
+					errors: false
+				})
+			: null,
+		permissions.canIssueLetter
+			? superValidate(referralDraft({ soap: detail.soap, dispensings }), zod4(referralSchema), {
+					id: 'suratRujukan',
+					errors: false
+				})
+			: null
+	]);
+	return {
+		assessment,
+		soap,
+		finish,
+		note,
+		addendum,
+		dispense,
+		procedure,
+		fitness,
+		sickLeave,
+		referral
+	};
 }

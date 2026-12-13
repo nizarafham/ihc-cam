@@ -6,6 +6,7 @@ import {
 } from '../src/lib/features/account/seed.server.ts';
 import { seedCatalog, seedPrices } from '../src/lib/features/catalog/seed.server.ts';
 import { seedStockMinimums } from '../src/lib/features/inventory/seed.server.ts';
+import { seedProcedures } from '../src/lib/features/procedure/seed.server.ts';
 import { seedPurchasing } from '../src/lib/features/purchasing/seed.server.ts';
 import { createDb } from '../src/lib/server/db/create-db.ts';
 import { log } from '../src/lib/server/log.ts';
@@ -24,9 +25,10 @@ try {
 	const catalog = await seedCatalog(db);
 	const pharmacistId = await findSeedPharmacistId(db);
 	const purchasing = await seedPurchasing(db, { actorUserId: pharmacistId, items: catalog.items });
+	const companyIds = [SEED_CLINICS[0].companyId, SEED_CLINICS[1].companyId] as const;
 	const prices = await seedPrices(db, {
 		actorUserId: pharmacistId,
-		companyIds: [SEED_CLINICS[0].companyId, SEED_CLINICS[1].companyId],
+		companyIds,
 		items: catalog.items
 	});
 	const minimums = await seedStockMinimums(db, {
@@ -39,6 +41,9 @@ try {
 		prices: prices.created,
 		minimums: minimums.created
 	});
+
+	const procedures = await seedProcedures(db, { actorUserId: pharmacistId, companyIds });
+	log('info', 'Seed tindakan selesai', procedures);
 } finally {
 	await pool.end();
 }

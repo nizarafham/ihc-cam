@@ -9,4 +9,5 @@ export * from './stock-return.ts';
 export * from './patient.ts';
 export * from './encounter.ts';
 export * from './dispensing.ts';
+export * from './procedure.ts';
 export * from './letter.ts';

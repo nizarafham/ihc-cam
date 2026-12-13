@@ -12,6 +12,8 @@
 	import { todayInJakarta } from '#lib/dates.ts';
 	import DispenseForm from '#lib/features/dispensing/components/dispense-form.svelte';
 	import DispensingList from '#lib/features/dispensing/components/dispensing-list.svelte';
+	import PerformForm from '#lib/features/procedure/components/perform-form.svelte';
+	import ProcedureList from '#lib/features/procedure/components/procedure-list.svelte';
 	import AddendumForm from '#lib/features/encounter/components/addendum-form.svelte';
 	import AssessmentForm from '#lib/features/encounter/components/assessment-form.svelte';
 	import AssessmentView from '#lib/features/encounter/components/assessment-view.svelte';
@@ -164,6 +166,20 @@
 								<DispenseForm data={forms.dispense} items={data.items} />
 							{:else}
 								<p class="text-sm text-muted-foreground">Stok klinik kosong.</p>
+							{/if}
+						{/if}
+					</Card.Content>
+				</Card.Root>
+
+				<Card.Root>
+					<Card.Header><Card.Title>Tindakan</Card.Title></Card.Header>
+					<Card.Content class="space-y-4">
+						<ProcedureList procedures={data.procedures} canCancel={permissions.canCare} />
+						{#if forms.procedure}
+							{#if data.procedureOptions.length > 0}
+								<PerformForm data={forms.procedure} procedures={data.procedureOptions} />
+							{:else}
+								<p class="text-sm text-muted-foreground">Belum ada tindakan aktif.</p>
 							{/if}
 						{/if}
 					</Card.Content>

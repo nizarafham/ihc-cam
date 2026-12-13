@@ -1,10 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { confirm, login, open } from './session.ts';
+import { confirm, login, notice, open } from './session.ts';
 
 // Dokter dan perawat punya akun sendiri dengan hak yang sama (D-69).
 const STAFF_SATU = 'perawat.satu@ihc.test';
 const DOCTOR_SATU = 'dokter.satu@ihc.test';
 const PHARMACIST = 'farmasi.cam@ihc.test';
+const ADMIN_SATU = 'admin.satu@ihc.test';
 const CLINIC_SATU = 'Klinik IHC Contoh Satu';
 const SUPPLY = { code: 'BHP-002', name: 'Sarung tangan' };
 
@@ -334,4 +335,57 @@ test('pasien pindah perusahaan: riwayat tetap satu, klinik lama tidak lagi membu
 
 	expect((await oldClinic.goto(patientPath))?.status()).toBe(404);
 	expect((await oldClinic.goto(oldVisitPath))?.status()).toBe(200);
+});
+
+test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di kunjungan (D-73)', async ({
+	browser
+}) => {
+	const id = Date.now();
+	const procedure = { code: `E2E-${id}`, name: `TINDAKAN E2E ${id}` };
+	const admin = await browser.newPage();
+	await login(admin, ADMIN_SATU);
+	await open(admin, '/tindakan');
+	await admin.getByRole('button', { name: 'Tambah Tindakan' }).click();
+	const dialog = admin.getByRole('dialog');
+	await dialog.getByLabel('Kode').fill(procedure.code);
+	await dialog.getByLabel('Nama tindakan').fill(procedure.name);
+	await dialog.getByRole('button', { name: 'Simpan' }).click();
+	await confirm(admin, 'Tambah');
+	await expect(dialog).toBeHidden();
+
+	await open(admin, `/tindakan?cari=${procedure.code}`);
+	await admin
+		.getByRole('row')
+		.filter({ hasText: procedure.code })
+		.getByRole('link', { name: 'Harga' })
+		.click();
+	await expect(admin).toHaveTitle(/ · Tindakan · IHC$/);
+	await admin.waitForLoadState('networkidle');
+	// Admin IHC hanya melihat harga perusahaannya sendiri.
+	await expect(admin.getByRole('row').filter({ hasText: 'PT CONTOH DUA' })).toHaveCount(0);
+	const satu = admin.getByRole('row').filter({ hasText: 'PT CONTOH SATU' });
+	await satu.getByLabel('Harga PT CONTOH SATU').fill('0');
+	await satu.getByRole('button', { name: 'Simpan' }).click();
+	await confirm(admin, 'Simpan');
+	await expect(notice(admin, 'success')).toContainText('Harga disimpan.');
+	await admin.reload();
+	await expect(satu.getByText('Gratis')).toBeVisible();
+
+	const staff = await browser.newPage();
+	await login(staff, STAFF_SATU);
+	await registerVisit(staff, uniquePatient('PASIEN TINDAKAN'));
+	await staff.getByLabel('Tindakan', { exact: true }).click();
+	await staff.getByPlaceholder('Cari kode atau nama').fill(procedure.code);
+	await staff.getByRole('option', { name: new RegExp(procedure.code) }).click();
+	await staff.getByLabel('Berapa kali').fill('2');
+	await staff.getByRole('button', { name: 'Catat tindakan' }).click();
+	await confirm(staff, 'Catat tindakan');
+	await expect(staff.getByText(`${procedure.name}, 2 kali`)).toBeVisible();
+
+	await staff.getByRole('button', { name: 'Batalkan', exact: true }).click();
+	const reason = staff.getByRole('alertdialog');
+	await reason.getByLabel('Alasan').fill('Salah pilih tindakan');
+	await submitDialog(reason, 'Batalkan');
+	await expect(staff.getByText('Salah pilih tindakan')).toBeVisible();
+	await cancelVisit(staff);
 });

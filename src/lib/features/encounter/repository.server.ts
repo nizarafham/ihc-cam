@@ -9,6 +9,7 @@ import {
 	diagnoses,
 	dispensings,
 	encounterEvents,
+	encounterProcedures,
 	encounterNotes,
 	fitnessStatusChanges,
 	followUpRecords,
@@ -272,6 +273,18 @@ export async function hasActiveDispensing(db: DbOrTx, encounterId: number): Prom
 		.select({ id: dispensings.id })
 		.from(dispensings)
 		.where(and(eq(dispensings.encounterId, encounterId), isNull(dispensings.cancelledAt)))
+		.limit(1);
+	return row !== undefined;
+}
+
+// Tindakan yang belum dibatalkan juga menghalangi pembatalan kunjungan (D-73).
+export async function hasActiveProcedure(db: DbOrTx, encounterId: number): Promise<boolean> {
+	const [row] = await db
+		.select({ id: encounterProcedures.id })
+		.from(encounterProcedures)
+		.where(
+			and(eq(encounterProcedures.encounterId, encounterId), isNull(encounterProcedures.cancelledAt))
+		)
 		.limit(1);
 	return row !== undefined;
 }

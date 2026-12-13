@@ -33,6 +33,13 @@ import {
 	voidLetter
 } from '#lib/features/letter/service.server.ts';
 import { RECORD_VIEWER_ROLES } from '#lib/features/patient/constants.ts';
+import {
+	cancelEncounterProcedure,
+	listEncounterProcedures,
+	performProcedure
+} from '#lib/features/procedure/encounter-procedure.server.ts';
+import { cancelProcedureSchema, performProcedureSchema } from '#lib/features/procedure/schema.ts';
+import { listProcedureOptions } from '#lib/features/procedure/service.server.ts';
 import { listMcuSummaries } from '#lib/features/patient/mcu-summary.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
 import { withHttpErrors } from '#lib/server/errors.ts';
@@ -48,16 +55,21 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		getEncounter(actor, encounterId, { requestId: locals.requestId })
 	);
 	const { encounter, permissions } = detail;
-	const [dispensings, letters, fitnessChanges, icd10Codes, items] = await Promise.all([
-		listDispensings(encounterId),
-		listLetters(encounterId),
-		listFitnessChanges(encounter.patientId),
-		permissions.canExamine ? listIcd10Codes() : [],
-		permissions.canCare ? listDispensableItems(encounter.clinicId) : []
-	]);
+	const [dispensings, procedures, letters, fitnessChanges, icd10Codes, items, procedureOptions] =
+		await Promise.all([
+			listDispensings(encounterId),
+			listEncounterProcedures(encounterId),
+			listLetters(encounterId),
+			listFitnessChanges(encounter.patientId),
+			permissions.canExamine ? listIcd10Codes() : [],
+			permissions.canCare ? listDispensableItems(encounter.clinicId) : [],
+			permissions.canCare ? listProcedureOptions() : []
+		]);
 	return {
 		...detail,
 		dispensings,
+		procedures,
+		procedureOptions,
 		letters,
 		fitnessChanges,
 		icd10Codes,
@@ -75,6 +87,12 @@ export const actions: Actions = {
 	catatan: formAction('catatan', progressNoteSchema, addProgressNote, 'Catatan ditambahkan.'),
 	addendum: formAction('addendum', addendumSchema, addAddendum, 'Addendum ditambahkan.'),
 	beriObat: formAction('obat', dispenseSchema, dispense, 'Obat dicatat dan stok klinik berkurang.'),
+	catatTindakan: formAction(
+		'tindakan',
+		performProcedureSchema,
+		performProcedure,
+		'Tindakan dicatat.'
+	),
 	kelayakan: formAction('kelayakan', fitnessSchema, changeFitness, 'Status disimpan.'),
 	suratSakit: formAction('suratSakit', sickLeaveSchema, issueSickLeave, 'Surat dibuat.'),
 	suratRujukan: formAction('suratRujukan', referralSchema, issueReferral, 'Surat dibuat.'),
@@ -87,5 +105,10 @@ export const actions: Actions = {
 		'Tanda kecelakaan kerja diubah.'
 	),
 	batalObat: buttonAction(cancelDispensingSchema, cancelDispensing, 'Pemberian obat dibatalkan.'),
+	batalTindakan: buttonAction(
+		cancelProcedureSchema,
+		cancelEncounterProcedure,
+		'Tindakan dibatalkan.'
+	),
 	batalSurat: buttonAction(voidLetterSchema, voidLetter, 'Surat dibatalkan.')
 };
