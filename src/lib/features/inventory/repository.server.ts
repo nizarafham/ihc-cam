@@ -33,7 +33,7 @@ export type LedgerRow = BalanceKey & {
 
 export async function insertLocation(
 	db: DbOrTx,
-	values: { kind: LocationKind; clinicId: number | null }
+	values: { kind: LocationKind; clinicId: number | null; createdBy: string | null }
 ) {
 	const [row] = await db.insert(inventoryLocations).values(values).$returningId();
 	if (!row) throw new Error('Insert inventory_locations tidak mengembalikan id');
@@ -368,14 +368,18 @@ export async function findMinimum(db: DbOrTx, itemId: number, locationId: number
 	return row?.minQty;
 }
 
+// Pelaku dicatat sebagai pembuat saat baris baru, dan sebagai pengubah saat baris sudah ada.
 export async function upsertMinimum(
 	db: DbOrTx,
-	values: { itemId: number; locationId: number; minQty: number }
+	values: { itemId: number; locationId: number; minQty: number },
+	actorUserId: string | null
 ) {
 	await db
 		.insert(stockMinimums)
-		.values(values)
-		.onDuplicateKeyUpdate({ set: { minQty: values.minQty } });
+		.values({ ...values, createdBy: actorUserId })
+		.onDuplicateKeyUpdate({
+			set: { minQty: values.minQty, updatedBy: actorUserId, updatedAt: new Date() }
+		});
 }
 
 export async function listMinimumsForItem(db: DbOrTx, itemId: number) {

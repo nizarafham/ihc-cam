@@ -27,7 +27,7 @@ export async function listUnitPage(paging: Paging) {
 export async function createUnit(actor: Actor, input: { name: string }, context: RequestContext) {
 	try {
 		await db.transaction(async (tx) => {
-			const unitId = await repository.insertUnit(tx, input);
+			const unitId = await repository.insertUnit(tx, input, actor.userId);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.UNIT_CREATED,
@@ -53,7 +53,7 @@ export async function setUnitActive(
 	await db.transaction(async (tx) => {
 		const unit = await repository.findUnitById(tx, unitId);
 		if (!unit) throw new NotFoundError();
-		await repository.setUnitActive(tx, unitId, isActive);
+		await repository.setUnitActive(tx, unitId, isActive, actor.userId);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.UNIT_UPDATED,
@@ -132,8 +132,12 @@ export async function createItem(
 	try {
 		return await db.transaction(async (tx) => {
 			await requireActiveUnit(tx, values.baseUnitId);
-			const itemId = await repository.insertItem(tx, values);
-			await repository.insertItemUnit(tx, { itemId, unitId: values.baseUnitId, factor: 1 });
+			const itemId = await repository.insertItem(tx, values, actor.userId);
+			await repository.insertItemUnit(
+				tx,
+				{ itemId, unitId: values.baseUnitId, factor: 1 },
+				actor.userId
+			);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.ITEM_CREATED,
@@ -170,10 +174,14 @@ export async function updateItem(
 			}
 			if (baseUnitChanged) {
 				await requireActiveUnit(tx, values.baseUnitId);
-				await repository.deactivateUnitsOfItem(tx, itemId);
-				await repository.insertItemUnit(tx, { itemId, unitId: values.baseUnitId, factor: 1 });
+				await repository.deactivateUnitsOfItem(tx, itemId, actor.userId);
+				await repository.insertItemUnit(
+					tx,
+					{ itemId, unitId: values.baseUnitId, factor: 1 },
+					actor.userId
+				);
 			}
-			await repository.updateItem(tx, itemId, values);
+			await repository.updateItem(tx, itemId, values, actor.userId);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.ITEM_UPDATED,
@@ -197,7 +205,7 @@ export async function setItemActive(
 	await db.transaction(async (tx) => {
 		const item = await repository.findItemById(tx, itemId);
 		if (!item) throw new NotFoundError();
-		await repository.setItemActive(tx, itemId, isActive);
+		await repository.setItemActive(tx, itemId, isActive, actor.userId);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.ITEM_UPDATED,
@@ -228,7 +236,7 @@ export async function addItemUnit(
 				`Satuan ${unit.name} sudah aktif untuk item ini. Nonaktifkan dulu yang lama.`
 			);
 		}
-		const itemUnitId = await repository.insertItemUnit(tx, { itemId, ...input });
+		const itemUnitId = await repository.insertItemUnit(tx, { itemId, ...input }, actor.userId);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.ITEM_UNIT_ADDED,
@@ -251,7 +259,7 @@ export async function deactivateItemUnit(
 		if (itemUnit.factor === 1) {
 			throw new ValidationError('Satuan dasar tidak bisa dinonaktifkan.');
 		}
-		await repository.setItemUnitActive(tx, itemUnitId, false);
+		await repository.setItemUnitActive(tx, itemUnitId, false, actor.userId);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.ITEM_UNIT_DEACTIVATED,

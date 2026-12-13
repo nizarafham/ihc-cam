@@ -1,14 +1,25 @@
 import { boolean, decimal, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 
 // Satuan diatur lewat aplikasi, bukan daftar tetap di kode (D-47).
-export const units = mysqlTable('units', {
-	id: primaryId(),
-	name: varchar({ length: 32 }).notNull().unique(),
-	isActive: boolean().notNull().default(true),
-	createdAt: createdAt()
-});
+export const units = mysqlTable(
+	'units',
+	{
+		id: primaryId(),
+		name: varchar({ length: 32 }).notNull().unique(),
+		isActive: boolean().notNull().default(true),
+		// NULL untuk baris dari seed (D-77).
+		createdBy: userId().references(() => user.id),
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
+	},
+	(table) => [
+		index('units_created_by_idx').on(table.createdBy),
+		index('units_updated_by_idx').on(table.updatedBy)
+	]
+);
 
 export const inventoryItems = mysqlTable(
 	'inventory_items',
@@ -26,11 +37,16 @@ export const inventoryItems = mysqlTable(
 			.references(() => units.id),
 		requiresBatch: boolean().notNull(),
 		isActive: boolean().notNull().default(true),
-		createdAt: createdAt()
+		createdBy: userId().references(() => user.id),
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
 	},
 	(table) => [
 		index('inventory_items_type_idx').on(table.itemType),
-		index('inventory_items_base_unit_idx').on(table.baseUnitId)
+		index('inventory_items_base_unit_idx').on(table.baseUnitId),
+		index('inventory_items_created_by_idx').on(table.createdBy),
+		index('inventory_items_updated_by_idx').on(table.updatedBy)
 	]
 );
 
@@ -47,11 +63,16 @@ export const itemUnits = mysqlTable(
 			.references(() => units.id),
 		factor: int({ unsigned: true }).notNull(),
 		isActive: boolean().notNull().default(true),
-		createdAt: createdAt()
+		createdBy: userId().references(() => user.id),
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
 	},
 	(table) => [
 		index('item_units_item_idx').on(table.itemId),
-		index('item_units_unit_idx').on(table.unitId)
+		index('item_units_unit_idx').on(table.unitId),
+		index('item_units_created_by_idx').on(table.createdBy),
+		index('item_units_updated_by_idx').on(table.updatedBy)
 	]
 );
 

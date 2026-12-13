@@ -28,7 +28,7 @@ export async function seedStockMinimums(
 		}).filter((minimum) => !existing.includes(minimum.itemId));
 		await Promise.all(
 			minimums.map(async (minimum) => {
-				await repository.upsertMinimum(tx, minimum);
+				await repository.upsertMinimum(tx, minimum, null);
 				await recordAudit(tx, {
 					actorUserId: null,
 					actorRole: null,

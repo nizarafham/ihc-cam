@@ -48,14 +48,25 @@ export async function findUnitById(db: DbOrTx, unitId: number) {
 	return row;
 }
 
-export async function insertUnit(db: DbOrTx, values: { name: string }) {
-	const [row] = await db.insert(units).values(values).$returningId();
+export async function insertUnit(db: DbOrTx, values: { name: string }, createdBy: string | null) {
+	const [row] = await db
+		.insert(units)
+		.values({ ...values, createdBy })
+		.$returningId();
 	if (!row) throw new Error('Insert units tidak mengembalikan id');
 	return row.id;
 }
 
-export async function setUnitActive(db: DbOrTx, unitId: number, isActive: boolean) {
-	await db.update(units).set({ isActive }).where(eq(units.id, unitId));
+export async function setUnitActive(
+	db: DbOrTx,
+	unitId: number,
+	isActive: boolean,
+	updatedBy: string
+) {
+	await db
+		.update(units)
+		.set({ isActive, updatedBy, updatedAt: new Date() })
+		.where(eq(units.id, unitId));
 }
 
 // ---- Item
@@ -174,18 +185,37 @@ export async function listActiveItems(db: DbOrTx) {
 		.orderBy(asc(inventoryItems.name));
 }
 
-export async function insertItem(db: DbOrTx, values: ItemValues) {
-	const [row] = await db.insert(inventoryItems).values(values).$returningId();
+export async function insertItem(db: DbOrTx, values: ItemValues, createdBy: string | null) {
+	const [row] = await db
+		.insert(inventoryItems)
+		.values({ ...values, createdBy })
+		.$returningId();
 	if (!row) throw new Error('Insert inventory_items tidak mengembalikan id');
 	return row.id;
 }
 
-export async function updateItem(db: DbOrTx, itemId: number, values: ItemValues) {
-	await db.update(inventoryItems).set(values).where(eq(inventoryItems.id, itemId));
+export async function updateItem(
+	db: DbOrTx,
+	itemId: number,
+	values: ItemValues,
+	updatedBy: string
+) {
+	await db
+		.update(inventoryItems)
+		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.where(eq(inventoryItems.id, itemId));
 }
 
-export async function setItemActive(db: DbOrTx, itemId: number, isActive: boolean) {
-	await db.update(inventoryItems).set({ isActive }).where(eq(inventoryItems.id, itemId));
+export async function setItemActive(
+	db: DbOrTx,
+	itemId: number,
+	isActive: boolean,
+	updatedBy: string
+) {
+	await db
+		.update(inventoryItems)
+		.set({ isActive, updatedBy, updatedAt: new Date() })
+		.where(eq(inventoryItems.id, itemId));
 }
 
 // Item yang sudah tercatat di ledger atau permintaan stok tidak boleh berubah satuan dasar dan wajib batch-nya.
@@ -237,19 +267,35 @@ export async function listItemUnitsByIds(db: DbOrTx, itemUnitIds: number[]) {
 
 export async function insertItemUnit(
 	db: DbOrTx,
-	values: { itemId: number; unitId: number; factor: number }
+	values: { itemId: number; unitId: number; factor: number },
+	createdBy: string | null
 ) {
-	const [row] = await db.insert(itemUnits).values(values).$returningId();
+	const [row] = await db
+		.insert(itemUnits)
+		.values({ ...values, createdBy })
+		.$returningId();
 	if (!row) throw new Error('Insert item_units tidak mengembalikan id');
 	return row.id;
 }
 
-export async function setItemUnitActive(db: DbOrTx, itemUnitId: number, isActive: boolean) {
-	await db.update(itemUnits).set({ isActive }).where(eq(itemUnits.id, itemUnitId));
+export async function setItemUnitActive(
+	db: DbOrTx,
+	itemUnitId: number,
+	isActive: boolean,
+	updatedBy: string
+) {
+	await db
+		.update(itemUnits)
+		.set({ isActive, updatedBy, updatedAt: new Date() })
+		.where(eq(itemUnits.id, itemUnitId));
 }
 
-export async function deactivateUnitsOfItem(db: DbOrTx, itemId: number) {
-	await db.update(itemUnits).set({ isActive: false }).where(eq(itemUnits.itemId, itemId));
+// Hanya yang masih aktif, supaya pengubah terakhir baris yang sudah nonaktif tidak tertimpa.
+export async function deactivateUnitsOfItem(db: DbOrTx, itemId: number, updatedBy: string) {
+	await db
+		.update(itemUnits)
+		.set({ isActive: false, updatedBy, updatedAt: new Date() })
+		.where(and(eq(itemUnits.itemId, itemId), eq(itemUnits.isActive, true)));
 }
 
 // ---- Harga per perusahaan (D-72)

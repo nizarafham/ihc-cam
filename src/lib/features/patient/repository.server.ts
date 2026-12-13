@@ -132,8 +132,16 @@ export async function insertPatient(
 	return row.id;
 }
 
-export async function updatePatient(db: DbOrTx, patientId: number, values: PatientValues) {
-	await db.update(patients).set(values).where(eq(patients.id, patientId));
+export async function updatePatient(
+	db: DbOrTx,
+	patientId: number,
+	values: PatientValues,
+	updatedBy: string
+) {
+	await db
+		.update(patients)
+		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.where(eq(patients.id, patientId));
 }
 
 export type Employment = {
@@ -145,9 +153,13 @@ export type Employment = {
 export async function updateEmployment(
 	db: DbOrTx,
 	patientId: number,
-	values: Employment & { email: string | null }
+	values: Employment & { email: string | null },
+	updatedBy: string
 ) {
-	await db.update(patients).set(values).where(eq(patients.id, patientId));
+	await db
+		.update(patients)
+		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.where(eq(patients.id, patientId));
 }
 
 export async function insertTransfer(

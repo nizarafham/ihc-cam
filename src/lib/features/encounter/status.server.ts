@@ -34,7 +34,12 @@ async function changeStatus(
 	encounter: LockedEncounter,
 	change: { to: EncounterStatus; note: string | null; values?: EncounterChanges; at: Date }
 ) {
-	await repository.updateEncounter(tx, encounter.id, { ...change.values, status: change.to });
+	await repository.updateEncounter(
+		tx,
+		encounter.id,
+		{ ...change.values, status: change.to },
+		actor.userId
+	);
 	await repository.insertEvent(tx, {
 		encounterId: encounter.id,
 		fromStatus: encounter.status,
@@ -176,7 +181,7 @@ export async function setWorkAccident(
 	await db.transaction(async (tx) => {
 		const encounter = await lockEncounter(tx, actor, encounterId);
 		requirePermission(encounter, 'canCare');
-		await repository.updateEncounter(tx, encounterId, { isWorkAccident });
+		await repository.updateEncounter(tx, encounterId, { isWorkAccident }, actor.userId);
 		await auditEncounter(tx, actor, context, encounter, {
 			action: AUDIT_ACTION.ENCOUNTER_WORK_ACCIDENT_SET,
 			before: { isWorkAccident: encounter.isWorkAccident },

@@ -107,8 +107,8 @@ export async function seedAccounts(db: Db, options: { password: string }) {
 }
 
 async function seedClinic(tx: Tx, clinic: (typeof SEED_CLINICS)[number]) {
-	const clinicId = await repository.insertClinic(tx, clinic);
-	await createClinicLocation(tx, clinicId);
+	const clinicId = await repository.insertClinic(tx, clinic, null);
+	await createClinicLocation(tx, clinicId, null);
 	await recordAudit(tx, {
 		actorUserId: null,
 		actorRole: null,

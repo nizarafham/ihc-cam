@@ -8,7 +8,7 @@ import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { companyItemPrices } from '#lib/server/db/schema/index.ts';
+import { companyItemPrices, inventoryItems, itemUnits } from '#lib/server/db/schema/index.ts';
 import {
 	insertTestClinic,
 	insertTestItem,
@@ -18,10 +18,17 @@ import {
 } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
-import type { ItemType } from './constants.ts';
+import { ITEM_TYPE, type ItemType } from './constants.ts';
 import type { ItemInput } from './schema.ts';
 import { findCompanyPrices, listItemPrices, setItemPrice } from './price.server.ts';
-import { addItemUnit, getItem, listItems, updateItem } from './service.server.ts';
+import {
+	addItemUnit,
+	createItem,
+	getItem,
+	listItems,
+	setItemActive,
+	updateItem
+} from './service.server.ts';
 
 vi.mock('#lib/server/db/index.ts', async () => {
 	const { serviceDb } = await import('#lib/server/db/test/test-db.ts');
@@ -107,6 +114,80 @@ describe('updateItem', () => {
 					.filter((row) => row.isActive)
 					.map((row) => ({ unitId: row.unitId, factor: row.factor }))
 			).toEqual([{ unitId: newBaseUnitId, factor: 1 }]);
+		});
+	});
+});
+
+describe('kolom pelaku (D-77)', () => {
+	it('mencatat pembuat item dan pengubah terakhirnya', async () => {
+		await withRollback(async (tx) => {
+			const [creator, editor] = await Promise.all([pharmacist(tx), pharmacist(tx)]);
+			const baseUnitId = await insertTestUnit(tx);
+			const itemId = await createItem(
+				creator,
+				{
+					itemType: ITEM_TYPE.BHP,
+					code: `PLK-${crypto.randomUUID().slice(0, 8)}`,
+					name: 'Kasa Uji',
+					genericName: '',
+					dosageForm: '',
+					strength: '',
+					category: '',
+					baseUnitId,
+					requiresBatch: false
+				},
+				context
+			);
+			const selectItem = () =>
+				tx
+					.select({
+						createdBy: inventoryItems.createdBy,
+						updatedBy: inventoryItems.updatedBy,
+						updatedAt: inventoryItems.updatedAt
+					})
+					.from(inventoryItems)
+					.where(eq(inventoryItems.id, itemId));
+
+			expect(await selectItem()).toEqual([
+				{ createdBy: creator.userId, updatedBy: null, updatedAt: null }
+			]);
+			const [baseUnit] = await tx
+				.select({ createdBy: itemUnits.createdBy })
+				.from(itemUnits)
+				.where(eq(itemUnits.itemId, itemId));
+			expect(baseUnit?.createdBy).toBe(creator.userId);
+
+			await updateItem(editor, itemId, { ...(await inputOf(itemId)), name: 'Kasa Baru' }, context);
+			const [edited] = await selectItem();
+			expect(edited?.createdBy).toBe(creator.userId);
+			expect(edited?.updatedBy).toBe(editor.userId);
+			expect(edited?.updatedAt).toBeInstanceOf(Date);
+
+			await setItemActive(creator, itemId, false, context);
+			expect((await selectItem())[0]?.updatedBy).toBe(creator.userId);
+		});
+	});
+
+	it('mengganti satuan dasar hanya mengubah pengubah satuan yang masih aktif', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId, baseItemUnitId, conversionItemUnitIds } = await insertTestItem(tx, {
+				conversions: [10]
+			});
+			const [inactiveId] = conversionItemUnitIds;
+			if (!inactiveId) throw new Error('Konversi uji tidak ada');
+			await tx.update(itemUnits).set({ isActive: false }).where(eq(itemUnits.id, inactiveId));
+
+			const input = await inputOf(itemId);
+			await updateItem(actor, itemId, { ...input, baseUnitId: await insertTestUnit(tx) }, context);
+
+			const rows = await tx
+				.select({ id: itemUnits.id, updatedBy: itemUnits.updatedBy })
+				.from(itemUnits)
+				.where(eq(itemUnits.itemId, itemId));
+			const byId = new Map(rows.map((row) => [row.id, row.updatedBy]));
+			expect(byId.get(inactiveId)).toBeNull();
+			expect(byId.get(baseItemUnitId)).toBe(actor.userId);
 		});
 	});
 });

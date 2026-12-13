@@ -38,7 +38,7 @@ export async function createSupplier(actor: Actor, input: SupplierInput, context
 	const values = toSupplierValues(input);
 	try {
 		await db.transaction(async (tx) => {
-			const supplierId = await repository.insertSupplier(tx, values);
+			const supplierId = await repository.insertSupplier(tx, values, actor.userId);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.SUPPLIER_CREATED,
@@ -63,7 +63,7 @@ export async function updateSupplier(
 		await db.transaction(async (tx) => {
 			const before = await repository.findSupplierById(tx, supplierId);
 			if (!before) throw new NotFoundError();
-			await repository.updateSupplier(tx, supplierId, values);
+			await repository.updateSupplier(tx, supplierId, values, actor.userId);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.SUPPLIER_UPDATED,
@@ -87,7 +87,7 @@ export async function setSupplierActive(
 	await db.transaction(async (tx) => {
 		const supplier = await repository.findSupplierById(tx, supplierId);
 		if (!supplier) throw new NotFoundError();
-		await repository.setSupplierActive(tx, supplierId, isActive);
+		await repository.setSupplierActive(tx, supplierId, isActive, actor.userId);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.SUPPLIER_UPDATED,

@@ -2,7 +2,7 @@ import { date, index, int, mysqlTable, uniqueIndex, varchar } from 'drizzle-orm/
 import { clinics } from './account.ts';
 import { user } from './auth.ts';
 import { inventoryItems } from './catalog.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 
 // Gudang farmasi CAM (clinic_id NULL) dan satu lokasi per klinik IHC (D-41).
 // Nama lokasi klinik diambil dari tabel clinics supaya tidak basi saat klinik diganti namanya.
@@ -14,9 +14,14 @@ export const inventoryLocations = mysqlTable(
 		clinicId: foreignId()
 			.unique()
 			.references(() => clinics.id),
+		// NULL untuk gudang dari migrasi dan klinik dari seed (D-77).
+		createdBy: userId().references(() => user.id),
 		createdAt: createdAt()
 	},
-	(table) => [index('inventory_locations_kind_idx').on(table.kind)]
+	(table) => [
+		index('inventory_locations_kind_idx').on(table.kind),
+		index('inventory_locations_created_by_idx').on(table.createdBy)
+	]
 );
 
 // Item tanpa wajib batch memakai satu baris dengan batch_number '' (D-48), supaya batch_id
@@ -102,10 +107,16 @@ export const stockMinimums = mysqlTable(
 		locationId: foreignId()
 			.notNull()
 			.references(() => inventoryLocations.id),
-		minQty: int({ unsigned: true }).notNull()
+		minQty: int({ unsigned: true }).notNull(),
+		createdBy: userId().references(() => user.id),
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
 	},
 	(table) => [
 		uniqueIndex('stock_minimums_location_item_uq').on(table.locationId, table.itemId),
-		index('stock_minimums_item_idx').on(table.itemId)
+		index('stock_minimums_item_idx').on(table.itemId),
+		index('stock_minimums_created_by_idx').on(table.createdBy),
+		index('stock_minimums_updated_by_idx').on(table.updatedBy)
 	]
 );

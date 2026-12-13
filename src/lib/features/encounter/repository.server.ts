@@ -136,8 +136,16 @@ export type EncounterChanges = Partial<{
 	endedAt: Date;
 }>;
 
-export async function updateEncounter(db: DbOrTx, encounterId: number, values: EncounterChanges) {
-	await db.update(ihcEncounters).set(values).where(eq(ihcEncounters.id, encounterId));
+export async function updateEncounter(
+	db: DbOrTx,
+	encounterId: number,
+	values: EncounterChanges,
+	updatedBy: string
+) {
+	await db
+		.update(ihcEncounters)
+		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.where(eq(ihcEncounters.id, encounterId));
 }
 
 const listColumns = {
@@ -369,9 +377,10 @@ export async function saveAssessment(
 	encounterId: number,
 	values: AssessmentValues & { updatedBy: string; updatedAt: Date }
 ) {
+	// Penyimpan pertama menjadi pembuat; simpan berikutnya hanya mengganti pengubah (D-77).
 	await db
 		.insert(nursingAssessments)
-		.values({ ...values, encounterId })
+		.values({ ...values, encounterId, createdBy: values.updatedBy, createdAt: values.updatedAt })
 		.onDuplicateKeyUpdate({ set: values });
 }
 
@@ -409,7 +418,7 @@ export async function saveSoap(
 ) {
 	await db
 		.insert(soapNotes)
-		.values({ ...values, encounterId })
+		.values({ ...values, encounterId, createdBy: values.updatedBy, createdAt: values.updatedAt })
 		.onDuplicateKeyUpdate({ set: values });
 }
 

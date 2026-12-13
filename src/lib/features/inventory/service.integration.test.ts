@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
@@ -133,6 +134,35 @@ describe('getLowStock (D-54)', () => {
 				{ itemId: empty.itemId, qty: 0 }
 			]);
 			expect(await countLowStock()).toBe(countBefore + 2);
+		});
+	});
+
+	it('mencatat pembuat minimum dan pengubah terakhirnya (D-77)', async () => {
+		await withRollback(async (tx) => {
+			const [creator, editor] = await Promise.all([
+				actorWith(tx, ROLE.CAM_PHARMACIST),
+				actorWith(tx, ROLE.CAM_PHARMACIST)
+			]);
+			const { locationId } = await insertTestClinic(tx, 'TEST-MIN');
+			const { itemId } = await insertTestItem(tx);
+			const selectMinimum = () =>
+				tx
+					.select({
+						minQty: stockMinimums.minQty,
+						createdBy: stockMinimums.createdBy,
+						updatedBy: stockMinimums.updatedBy
+					})
+					.from(stockMinimums)
+					.where(and(eq(stockMinimums.itemId, itemId), eq(stockMinimums.locationId, locationId)));
+
+			await setStockMinimum(creator, itemId, { locationId, minQty: 10 }, context);
+			expect(await selectMinimum()).toEqual([
+				{ minQty: 10, createdBy: creator.userId, updatedBy: null }
+			]);
+			await setStockMinimum(editor, itemId, { locationId, minQty: 20 }, context);
+			expect(await selectMinimum()).toEqual([
+				{ minQty: 20, createdBy: creator.userId, updatedBy: editor.userId }
+			]);
 		});
 	});
 });

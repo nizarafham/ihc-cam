@@ -11,16 +11,27 @@ import { user } from './auth.ts';
 
 // Daftar perusahaan yang dilayani IHC, bukan master perusahaan (master ada di medicalcitra, D-01).
 // company_id unik karena satu perusahaan punya satu klinik (D-44).
-export const clinics = mysqlTable('clinics', {
-	id: bigint({ mode: 'number', unsigned: true }).autoincrement().primaryKey(),
-	companyId: varchar({ length: 64 }).notNull().unique(),
-	companyName: varchar({ length: 255 }).notNull(),
-	name: varchar({ length: 255 }).notNull(),
-	isActive: boolean().notNull().default(true),
-	createdAt: datetime({ fsp: 3 })
-		.notNull()
-		.$defaultFn(() => new Date())
-});
+export const clinics = mysqlTable(
+	'clinics',
+	{
+		id: bigint({ mode: 'number', unsigned: true }).autoincrement().primaryKey(),
+		companyId: varchar({ length: 64 }).notNull().unique(),
+		companyName: varchar({ length: 255 }).notNull(),
+		name: varchar({ length: 255 }).notNull(),
+		isActive: boolean().notNull().default(true),
+		// NULL untuk klinik dari seed (D-77).
+		createdBy: varchar({ length: 36 }).references(() => user.id),
+		createdAt: datetime({ fsp: 3 })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		updatedBy: varchar({ length: 36 }).references(() => user.id),
+		updatedAt: datetime({ fsp: 3 })
+	},
+	(table) => [
+		index('clinics_created_by_idx').on(table.createdBy),
+		index('clinics_updated_by_idx').on(table.updatedBy)
+	]
+);
 
 export const userRoles = mysqlTable(
 	'user_roles',
@@ -34,12 +45,15 @@ export const userRoles = mysqlTable(
 		createdBy: varchar({ length: 36 }).references(() => user.id),
 		createdAt: datetime({ fsp: 3 })
 			.notNull()
-			.$defaultFn(() => new Date())
+			.$defaultFn(() => new Date()),
+		updatedBy: varchar({ length: 36 }).references(() => user.id),
+		updatedAt: datetime({ fsp: 3 })
 	},
 	(table) => [
 		uniqueIndex('user_roles_user_role_uq').on(table.userId, table.role),
 		index('user_roles_role_idx').on(table.role),
-		index('user_roles_created_by_idx').on(table.createdBy)
+		index('user_roles_created_by_idx').on(table.createdBy),
+		index('user_roles_updated_by_idx').on(table.updatedBy)
 	]
 );
 

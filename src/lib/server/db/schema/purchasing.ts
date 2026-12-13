@@ -1,17 +1,28 @@
 import { boolean, date, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
 import { inventoryItems, itemUnits } from './catalog.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 import { inventoryBatches } from './inventory.ts';
 
-export const suppliers = mysqlTable('suppliers', {
-	id: primaryId(),
-	name: varchar({ length: 255 }).notNull().unique(),
-	phone: varchar({ length: 32 }),
-	address: varchar({ length: 500 }),
-	isActive: boolean().notNull().default(true),
-	createdAt: createdAt()
-});
+export const suppliers = mysqlTable(
+	'suppliers',
+	{
+		id: primaryId(),
+		name: varchar({ length: 255 }).notNull().unique(),
+		phone: varchar({ length: 32 }),
+		address: varchar({ length: 500 }),
+		isActive: boolean().notNull().default(true),
+		// NULL untuk baris dari seed (D-77).
+		createdBy: userId().references(() => user.id),
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
+	},
+	(table) => [
+		index('suppliers_created_by_idx').on(table.createdBy),
+		index('suppliers_updated_by_idx').on(table.updatedBy)
+	]
+);
 
 // Penerimaan final setelah disimpan; koreksi lewat penyesuaian stok. Lokasinya selalu gudang CAM (D-50).
 // Tanpa nomor faktur dan harga beli (D-71).

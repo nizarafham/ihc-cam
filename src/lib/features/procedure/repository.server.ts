@@ -72,18 +72,41 @@ export async function listProceduresByCodes(db: DbOrTx, codes: string[]) {
 		.where(inArray(procedures.code, codes));
 }
 
-export async function insertProcedure(db: DbOrTx, values: ProcedureValues): Promise<number> {
-	const [row] = await db.insert(procedures).values(values).$returningId();
+export async function insertProcedure(
+	db: DbOrTx,
+	values: ProcedureValues,
+	createdBy: string | null
+): Promise<number> {
+	const [row] = await db
+		.insert(procedures)
+		.values({ ...values, createdBy })
+		.$returningId();
 	if (!row) throw new Error('Insert procedures tidak mengembalikan id');
 	return row.id;
 }
 
-export async function updateProcedure(db: DbOrTx, procedureId: number, values: ProcedureValues) {
-	await db.update(procedures).set(values).where(eq(procedures.id, procedureId));
+export async function updateProcedure(
+	db: DbOrTx,
+	procedureId: number,
+	values: ProcedureValues,
+	updatedBy: string
+) {
+	await db
+		.update(procedures)
+		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.where(eq(procedures.id, procedureId));
 }
 
-export async function setProcedureActive(db: DbOrTx, procedureId: number, isActive: boolean) {
-	await db.update(procedures).set({ isActive }).where(eq(procedures.id, procedureId));
+export async function setProcedureActive(
+	db: DbOrTx,
+	procedureId: number,
+	isActive: boolean,
+	updatedBy: string
+) {
+	await db
+		.update(procedures)
+		.set({ isActive, updatedBy, updatedAt: new Date() })
+		.where(eq(procedures.id, procedureId));
 }
 
 // ---- Harga per perusahaan

@@ -6,11 +6,18 @@ import { REFERENCE_TYPE } from '#lib/features/inventory/constants.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { inventoryLedger } from '#lib/server/db/schema/index.ts';
+import { inventoryLedger, suppliers } from '#lib/server/db/schema/index.ts';
 import { insertTestItem, insertTestUser, TEST_LIST } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import * as repository from './repository.server.ts';
-import { createReceipt, getReceipt, listReceipts } from './service.server.ts';
+import {
+	createReceipt,
+	createSupplier,
+	getReceipt,
+	listReceipts,
+	setSupplierActive,
+	updateSupplier
+} from './service.server.ts';
 
 vi.mock('#lib/server/db/index.ts', async () => {
 	const { serviceDb } = await import('#lib/server/db/test/test-db.ts');
@@ -23,11 +30,11 @@ async function setup(tx: Tx) {
 		userId,
 		grants: buildGrants([{ role: ROLE.CAM_PHARMACIST, companyId: null }])
 	};
-	const supplierId = await repository.insertSupplier(tx, {
-		name: `PT PEMASOK ${crypto.randomUUID().slice(0, 8)}`,
-		phone: null,
-		address: null
-	});
+	const supplierId = await repository.insertSupplier(
+		tx,
+		{ name: `PT PEMASOK ${crypto.randomUUID().slice(0, 8)}`, phone: null, address: null },
+		userId
+	);
 	// 1 box = 10 strip = 100 tablet (AC-INV-06).
 	const tablet = await insertTestItem(tx, { requiresBatch: true, conversions: [10, 100] });
 	const gauze = await insertTestItem(tx);
@@ -100,6 +107,45 @@ describe('createReceipt (D-50, D-71)', () => {
 				.from(inventoryLedger)
 				.where(eq(inventoryLedger.itemId, tablet.itemId));
 			expect(new Set(batches.map((row) => row.batchId)).size).toBe(2);
+		});
+	});
+});
+
+describe('kolom pelaku pemasok (D-77)', () => {
+	it('mencatat pembuat dan pengubah terakhir pemasok', async () => {
+		await withRollback(async (tx) => {
+			const { actor } = await setup(tx);
+			const editorId = await insertTestUser(tx);
+			const editor: Actor = { ...actor, userId: editorId };
+			const name = `PT PELAKU ${crypto.randomUUID().slice(0, 8)}`;
+			await createSupplier(actor, { name, phone: '', address: '' }, { requestId: 'test' });
+			const selectSupplier = () =>
+				tx
+					.select({
+						id: suppliers.id,
+						createdBy: suppliers.createdBy,
+						updatedBy: suppliers.updatedBy,
+						updatedAt: suppliers.updatedAt
+					})
+					.from(suppliers)
+					.where(eq(suppliers.name, name));
+
+			const [created] = await selectSupplier();
+			if (!created) throw new Error('Pemasok uji tidak tersimpan');
+			expect(created).toMatchObject({ createdBy: actor.userId, updatedBy: null, updatedAt: null });
+
+			await updateSupplier(
+				editor,
+				created.id,
+				{ name, phone: '0812', address: '' },
+				{ requestId: 'test' }
+			);
+			const [edited] = await selectSupplier();
+			expect(edited?.updatedBy).toBe(editorId);
+			expect(edited?.updatedAt).toBeInstanceOf(Date);
+
+			await setSupplierActive(actor, created.id, false, { requestId: 'test' });
+			expect((await selectSupplier())[0]?.updatedBy).toBe(actor.userId);
 		});
 	});
 });

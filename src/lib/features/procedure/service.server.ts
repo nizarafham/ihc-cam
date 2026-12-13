@@ -41,7 +41,7 @@ export async function createProcedure(
 ): Promise<void> {
 	try {
 		await db.transaction(async (tx) => {
-			const procedureId = await repository.insertProcedure(tx, input);
+			const procedureId = await repository.insertProcedure(tx, input, actor.userId);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.PROCEDURE_CREATED,
@@ -65,7 +65,7 @@ export async function updateProcedure(
 		await db.transaction(async (tx) => {
 			const before = await repository.findProcedureById(tx, procedureId);
 			if (!before) throw new NotFoundError();
-			await repository.updateProcedure(tx, procedureId, input);
+			await repository.updateProcedure(tx, procedureId, input, actor.userId);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.PROCEDURE_UPDATED,
@@ -90,7 +90,7 @@ export async function setProcedureActive(
 	await db.transaction(async (tx) => {
 		const procedure = await repository.findProcedureById(tx, procedureId);
 		if (!procedure) throw new NotFoundError();
-		await repository.setProcedureActive(tx, procedureId, isActive);
+		await repository.setProcedureActive(tx, procedureId, isActive, actor.userId);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.PROCEDURE_UPDATED,

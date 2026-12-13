@@ -173,7 +173,7 @@ export async function updatePatient(
 		await db.transaction(async (tx) => {
 			const patient = await lockPatient(tx, actor, patientId);
 			await requireFreeEmployeeNumber(tx, patient.companyId, values.employeeNumber, patientId);
-			await repository.updatePatient(tx, patientId, values);
+			await repository.updatePatient(tx, patientId, values, actor.userId);
 			const { employeeNumber, name, birthDate, sex, department, email } = patient;
 			await recordAudit(tx, {
 				...auditActor(actor, context),
@@ -227,7 +227,12 @@ export async function transferPatient(
 		department: values.department
 	};
 	try {
-		await repository.updateEmployment(tx, patientId, { ...after, email: values.email });
+		await repository.updateEmployment(
+			tx,
+			patientId,
+			{ ...after, email: values.email },
+			actor.userId
+		);
 	} catch (cause) {
 		if (!isDuplicateKeyError(cause)) throw cause;
 		throw new DuplicatePatientError(EMPLOYEE_NUMBER_TAKEN, [], { cause, canConfirm: false });

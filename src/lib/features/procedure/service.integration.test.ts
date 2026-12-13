@@ -7,7 +7,7 @@ import { finishEncounter, moveEncounter } from '#lib/features/encounter/status.s
 import { patientSchema } from '#lib/features/patient/schema.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { encounterProcedures, ihcEncounters } from '#lib/server/db/schema/index.ts';
+import { encounterProcedures, ihcEncounters, procedures } from '#lib/server/db/schema/index.ts';
 import { insertTestActor, insertTestClinic, TEST_LIST } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
@@ -22,7 +22,8 @@ import {
 	createProcedure,
 	listProcedureOptions,
 	listProcedurePage,
-	setProcedureActive
+	setProcedureActive,
+	updateProcedure
 } from './service.server.ts';
 
 vi.mock('#lib/server/db/index.ts', async () => {
@@ -37,7 +38,7 @@ const COMPANY_B = 'CMP-TND-B';
 const uniqueCode = () => `TND-${crypto.randomUUID().slice(0, 8)}`;
 
 async function insertProcedure(tx: Tx, name = 'Jahit luka') {
-	return repository.insertProcedure(tx, { code: uniqueCode(), name });
+	return repository.insertProcedure(tx, { code: uniqueCode(), name }, null);
 }
 
 async function priceRowsOf(actor: Actor, procedureId: number) {
@@ -62,6 +63,41 @@ describe('master tindakan (D-73)', () => {
 			await setProcedureActive(actor, created.id, false, context);
 			const options = await listProcedureOptions();
 			expect(options.some((option) => option.id === created.id)).toBe(false);
+		});
+	});
+
+	it('mencatat pembuat dan pengubah terakhir tindakan (D-77)', async () => {
+		await withRollback(async (tx) => {
+			const [creator, editor] = await Promise.all([
+				insertTestActor(tx, ROLE.CAM_PHARMACIST),
+				insertTestActor(tx, ROLE.CAM_PHARMACIST)
+			]);
+			const code = uniqueCode();
+			await createProcedure(creator, { code, name: 'Nebulizer' }, context);
+			const selectProcedure = () =>
+				tx
+					.select({
+						id: procedures.id,
+						createdBy: procedures.createdBy,
+						updatedBy: procedures.updatedBy,
+						updatedAt: procedures.updatedAt
+					})
+					.from(procedures)
+					.where(eq(procedures.code, code));
+
+			const [created] = await selectProcedure();
+			if (!created) throw new Error('Tindakan tidak tersimpan');
+			expect(created).toMatchObject({
+				createdBy: creator.userId,
+				updatedBy: null,
+				updatedAt: null
+			});
+
+			await updateProcedure(editor, created.id, { code, name: 'Nebulizer Anak' }, context);
+			const [edited] = await selectProcedure();
+			expect(edited?.createdBy).toBe(creator.userId);
+			expect(edited?.updatedBy).toBe(editor.userId);
+			expect(edited?.updatedAt).toBeInstanceOf(Date);
 		});
 	});
 
@@ -183,7 +219,7 @@ describe('tindakan di kunjungan (D-73)', () => {
 			await expect(performProcedure(outsider, encounterId, input, context)).rejects.toThrow(
 				NotFoundError
 			);
-			await repository.setProcedureActive(tx, procedureId, false);
+			await repository.setProcedureActive(tx, procedureId, false, nurse.userId);
 			await expect(performProcedure(nurse, encounterId, input, context)).rejects.toThrow(
 				ValidationError
 			);

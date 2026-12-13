@@ -20,6 +20,7 @@ import {
 	auditLogs,
 	followUpRecords,
 	ihcEncounters,
+	nursingAssessments,
 	patients
 } from '#lib/server/db/schema/index.ts';
 import { insertTestActor, insertTestClinic, TEST_LIST } from '#lib/server/db/test/fixtures.ts';
@@ -254,6 +255,33 @@ describe('kunjungan dengan dokter', () => {
 		});
 	});
 
+	it('mencatat pengisi pertama asesmen dan pengubah terakhir kunjungan (D-77)', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
+			await move(s.nurse, s.encounterId, ENCOUNTER_STATUS.WAITING_DOCTOR);
+			await move(s.doctor, s.encounterId, ENCOUNTER_STATUS.WITH_DOCTOR);
+			await saveAssessment(s.doctor, s.encounterId, { ...ASSESSMENT, pulse: 90 }, context);
+
+			const [[assessment], [encounter]] = await Promise.all([
+				tx
+					.select({
+						createdBy: nursingAssessments.createdBy,
+						updatedBy: nursingAssessments.updatedBy
+					})
+					.from(nursingAssessments)
+					.where(eq(nursingAssessments.encounterId, s.encounterId)),
+				tx
+					.select({ updatedBy: ihcEncounters.updatedBy, updatedAt: ihcEncounters.updatedAt })
+					.from(ihcEncounters)
+					.where(eq(ihcEncounters.id, s.encounterId))
+			]);
+			expect(assessment).toEqual({ createdBy: s.nurse.userId, updatedBy: s.doctor.userId });
+			expect(encounter?.updatedBy).toBe(s.doctor.userId);
+			expect(encounter?.updatedAt).toBeInstanceOf(Date);
+		});
+	});
+
 	it('dokter lain mengambil alih dalam kunjungan yang sama (AC-IHC-09)', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
@@ -431,11 +459,16 @@ describe('data pasien (D-59)', () => {
 			const s = await setup(tx);
 			const { encounter } = await detail(s.nurse, s.encounterId);
 			await updatePatient(
-				s.nurse,
+				s.doctor,
 				encounter.patientId,
 				patientInput(s.companyId, { department: 'Gudang' }),
 				context
 			);
+			const [patient] = await tx
+				.select({ createdBy: patients.createdBy, updatedBy: patients.updatedBy })
+				.from(patients)
+				.where(eq(patients.id, encounter.patientId));
+			expect(patient).toEqual({ createdBy: s.nurse.userId, updatedBy: s.doctor.userId });
 			const [log] = await tx
 				.select({ before: auditLogs.before, after: auditLogs.after })
 				.from(auditLogs)

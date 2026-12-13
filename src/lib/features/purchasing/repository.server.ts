@@ -60,18 +60,41 @@ export async function findSupplierById(db: DbOrTx, supplierId: number) {
 	return row;
 }
 
-export async function insertSupplier(db: DbOrTx, values: SupplierValues): Promise<number> {
-	const [row] = await db.insert(suppliers).values(values).$returningId();
+export async function insertSupplier(
+	db: DbOrTx,
+	values: SupplierValues,
+	createdBy: string | null
+): Promise<number> {
+	const [row] = await db
+		.insert(suppliers)
+		.values({ ...values, createdBy })
+		.$returningId();
 	if (!row) throw new Error('Insert suppliers tidak mengembalikan id');
 	return row.id;
 }
 
-export async function updateSupplier(db: DbOrTx, supplierId: number, values: SupplierValues) {
-	await db.update(suppliers).set(values).where(eq(suppliers.id, supplierId));
+export async function updateSupplier(
+	db: DbOrTx,
+	supplierId: number,
+	values: SupplierValues,
+	updatedBy: string
+) {
+	await db
+		.update(suppliers)
+		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.where(eq(suppliers.id, supplierId));
 }
 
-export async function setSupplierActive(db: DbOrTx, supplierId: number, isActive: boolean) {
-	await db.update(suppliers).set({ isActive }).where(eq(suppliers.id, supplierId));
+export async function setSupplierActive(
+	db: DbOrTx,
+	supplierId: number,
+	isActive: boolean,
+	updatedBy: string
+) {
+	await db
+		.update(suppliers)
+		.set({ isActive, updatedBy, updatedAt: new Date() })
+		.where(eq(suppliers.id, supplierId));
 }
 
 // ---- Penerimaan

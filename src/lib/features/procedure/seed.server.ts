@@ -25,7 +25,7 @@ export async function seedProcedures(
 		const missing = SEED_PROCEDURES.filter((seed) => !ids.has(seed.code));
 		const inserted = await Promise.all(
 			missing.map(async ({ code, name }) => {
-				const procedureId = await repository.insertProcedure(tx, { code, name });
+				const procedureId = await repository.insertProcedure(tx, { code, name }, null);
 				return [code, procedureId, name] as const;
 			})
 		);

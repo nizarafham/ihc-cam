@@ -1,7 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { listWindow } from '#lib/list-query.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { isDuplicateKeyError } from '#lib/server/db/errors.ts';
+import { clinics, userRoles } from '#lib/server/db/schema/index.ts';
 import { TEST_LIST } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { ROLE, type Role } from './constants.ts';
@@ -34,11 +36,47 @@ describe('selectGrantRows', () => {
 				{ role: ROLE.IHC_ADMIN, companyId: B }
 			]);
 			const adminRole = await repository.findUserRole(tx, userId, ROLE.IHC_ADMIN);
-			if (adminRole) await repository.setUserRoleActive(tx, adminRole.id, false);
+			if (adminRole) await repository.setUserRoleActive(tx, adminRole.id, false, userId);
 
 			const rows = await repository.selectGrantRows(tx, userId);
 
 			expect(rows).toEqual([{ role: ROLE.CLINIC_STAFF, companyId: A }]);
+		});
+	});
+});
+
+describe('kolom pelaku (D-77)', () => {
+	it('mencatat pembuat dan pengubah terakhir klinik dan role', async () => {
+		await withRollback(async (tx) => {
+			const [creatorId, editorId] = await Promise.all([
+				createUser(tx, 'Admin Satu', []),
+				createUser(tx, 'Admin Dua', [])
+			]);
+			const clinicId = await repository.insertClinic(
+				tx,
+				{ companyId: A, companyName: 'PT UJI', name: 'Klinik Uji' },
+				creatorId
+			);
+			await repository.setClinicActive(tx, clinicId, false, editorId);
+			const userRoleId = await repository.insertUserRole(tx, {
+				userId: editorId,
+				role: ROLE.IHC_ADMIN,
+				createdBy: creatorId
+			});
+			await repository.setUserRoleActive(tx, userRoleId, false, editorId);
+
+			const [[clinic], [userRole]] = await Promise.all([
+				tx
+					.select({ createdBy: clinics.createdBy, updatedBy: clinics.updatedBy })
+					.from(clinics)
+					.where(eq(clinics.id, clinicId)),
+				tx
+					.select({ createdBy: userRoles.createdBy, updatedBy: userRoles.updatedBy })
+					.from(userRoles)
+					.where(eq(userRoles.id, userRoleId))
+			]);
+			expect(clinic).toEqual({ createdBy: creatorId, updatedBy: editorId });
+			expect(userRole).toEqual({ createdBy: creatorId, updatedBy: editorId });
 		});
 	});
 });
@@ -116,9 +154,9 @@ describe('constraint', () => {
 	it('satu perusahaan hanya punya satu klinik (D-44)', async () => {
 		await withRollback(async (tx) => {
 			const clinic = { companyId: A, companyName: 'PT UJI', name: 'Klinik Uji' };
-			await repository.insertClinic(tx, clinic);
+			await repository.insertClinic(tx, clinic, null);
 
-			const duplicate = repository.insertClinic(tx, clinic).then(
+			const duplicate = repository.insertClinic(tx, clinic, null).then(
 				() => null,
 				(cause: unknown) => cause
 			);

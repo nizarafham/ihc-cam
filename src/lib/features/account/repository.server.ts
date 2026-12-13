@@ -163,8 +163,16 @@ export async function insertUserRole(
 	return row.id;
 }
 
-export async function setUserRoleActive(db: DbOrTx, userRoleId: number, isActive: boolean) {
-	await db.update(userRoles).set({ isActive }).where(eq(userRoles.id, userRoleId));
+export async function setUserRoleActive(
+	db: DbOrTx,
+	userRoleId: number,
+	isActive: boolean,
+	updatedBy: string
+) {
+	await db
+		.update(userRoles)
+		.set({ isActive, updatedBy, updatedAt: new Date() })
+		.where(eq(userRoles.id, userRoleId));
 }
 
 export async function insertScope(db: DbOrTx, userRoleId: number, companyId: string) {
@@ -261,13 +269,25 @@ export async function findClinicById(db: DbOrTx, clinicId: number) {
 
 export async function insertClinic(
 	db: DbOrTx,
-	values: { companyId: string; companyName: string; name: string }
+	values: { companyId: string; companyName: string; name: string },
+	createdBy: string | null
 ) {
-	const [row] = await db.insert(clinics).values(values).$returningId();
+	const [row] = await db
+		.insert(clinics)
+		.values({ ...values, createdBy })
+		.$returningId();
 	if (!row) throw new Error('Insert clinics tidak mengembalikan id');
 	return row.id;
 }
 
-export async function setClinicActive(db: DbOrTx, clinicId: number, isActive: boolean) {
-	await db.update(clinics).set({ isActive }).where(eq(clinics.id, clinicId));
+export async function setClinicActive(
+	db: DbOrTx,
+	clinicId: number,
+	isActive: boolean,
+	updatedBy: string
+) {
+	await db
+		.update(clinics)
+		.set({ isActive, updatedBy, updatedAt: new Date() })
+		.where(eq(clinics.id, clinicId));
 }

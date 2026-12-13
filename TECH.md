@@ -102,6 +102,7 @@ Penamaan dan tipe:
 - Jumlah stok: `int` dalam satuan dasar item (D-47).
 - Status: `varchar(32)` dengan nilai dari `constants.ts`.
 - Master tidak dihapus. Pakai `is_active`.
+- Baris yang dibuat lewat aplikasi menyimpan `created_at` dan `created_by`. Tabel yang bisa diedit punya `updated_at` dan `updated_by`. Tidak ada `deleted_at`; pakai `is_active` atau kolom batal (D-77).
  
 Query:
 - Pakai query builder SQL-like (`select`, `innerJoin`, `leftJoin`). Jangan pakai Relational Queries, karena API-nya berubah di Drizzle v1.

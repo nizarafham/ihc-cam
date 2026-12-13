@@ -1,6 +1,6 @@
 import { date, index, mysqlTable, uniqueIndex, varchar } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 
 // Data pasien milik IHC, satu baris per orang (D-59, D-70). Tidak merujuk pasien medicalcitra.
 // company_id, employee_number, dan department adalah pekerjaan saat ini; berubah saat pindah perusahaan.
@@ -19,14 +19,17 @@ export const patients = mysqlTable(
 		createdBy: userId()
 			.notNull()
 			.references(() => user.id),
-		createdAt: createdAt()
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
 	},
 	(table) => [
 		uniqueIndex('patients_company_employee_uq').on(table.companyId, table.employeeNumber),
 		index('patients_company_name_idx').on(table.companyId, table.name),
 		// Mencari orang yang sama di perusahaan lain saat pendaftaran (D-70).
 		index('patients_name_birth_date_idx').on(table.name, table.birthDate),
-		index('patients_created_by_idx').on(table.createdBy)
+		index('patients_created_by_idx').on(table.createdBy),
+		index('patients_updated_by_idx').on(table.updatedBy)
 	]
 );
 

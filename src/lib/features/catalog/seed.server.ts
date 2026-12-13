@@ -101,7 +101,7 @@ async function ensureUnits(tx: Tx) {
 	const missing = SEED_UNITS.filter((name) => !ids.has(name));
 	const inserted = await Promise.all(
 		missing.map(async (name) => {
-			const unitId = await repository.insertUnit(tx, { name });
+			const unitId = await repository.insertUnit(tx, { name }, null);
 			await auditSeed(tx, AUDIT_ACTION.UNIT_CREATED, AUDIT_ENTITY.UNIT, unitId, { name });
 			return [name, unitId] as const;
 		})
@@ -113,15 +113,19 @@ async function ensureUnits(tx: Tx) {
 async function seedItem(tx: Tx, seed: SeedItem, unitIds: Map<string, number>) {
 	const { baseUnit, conversions, ...values } = seed;
 	const item = { ...values, baseUnitId: requireUnitId(unitIds, baseUnit) };
-	const itemId = await repository.insertItem(tx, item);
+	const itemId = await repository.insertItem(tx, item, null);
 	await Promise.all([
-		repository.insertItemUnit(tx, { itemId, unitId: item.baseUnitId, factor: 1 }),
+		repository.insertItemUnit(tx, { itemId, unitId: item.baseUnitId, factor: 1 }, null),
 		...conversions.map((conversion) =>
-			repository.insertItemUnit(tx, {
-				itemId,
-				unitId: requireUnitId(unitIds, conversion.unit),
-				factor: conversion.factor
-			})
+			repository.insertItemUnit(
+				tx,
+				{
+					itemId,
+					unitId: requireUnitId(unitIds, conversion.unit),
+					factor: conversion.factor
+				},
+				null
+			)
 		),
 		auditSeed(tx, AUDIT_ACTION.ITEM_CREATED, AUDIT_ENTITY.ITEM, itemId, { ...item, conversions })
 	]);

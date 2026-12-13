@@ -13,8 +13,12 @@ export type Location = {
 };
 
 // Dipanggil saat klinik dibuat, di transaksi yang sama (D-41).
-export async function createClinicLocation(tx: Tx, clinicId: number): Promise<number> {
-	return repository.insertLocation(tx, { kind: LOCATION_KIND.CLINIC, clinicId });
+export async function createClinicLocation(
+	tx: Tx,
+	clinicId: number,
+	createdBy: string | null
+): Promise<number> {
+	return repository.insertLocation(tx, { kind: LOCATION_KIND.CLINIC, clinicId, createdBy });
 }
 
 export async function requireWarehouseId(db: DbOrTx): Promise<number> {

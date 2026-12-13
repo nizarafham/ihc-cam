@@ -12,3 +12,6 @@ export const createdAt = () =>
 	datetime({ fsp: 3 })
 		.notNull()
 		.$defaultFn(() => new Date());
+
+// NULL berarti baris belum pernah diubah (D-77).
+export const updatedAt = () => datetime({ fsp: 3 });

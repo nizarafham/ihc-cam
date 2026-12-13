@@ -12,7 +12,7 @@ import {
 } from 'drizzle-orm/mysql-core';
 import { clinics } from './account.ts';
 import { user } from './auth.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 import { patients } from './patient.ts';
 
 // Satu kunjungan ke klinik IHC. company_id dan department adalah snapshot saat kunjungan (BR-026).
@@ -41,7 +41,9 @@ export const ihcEncounters = mysqlTable(
 		outcome: varchar({ length: 32 }),
 		closingNote: text(),
 		endedBy: userId().references(() => user.id),
-		endedAt: datetime({ fsp: 3 })
+		endedAt: datetime({ fsp: 3 }),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
 	},
 	(table) => [
 		index('ihc_encounters_company_status_idx').on(table.companyId, table.status),
@@ -50,7 +52,8 @@ export const ihcEncounters = mysqlTable(
 		index('ihc_encounters_clinic_idx').on(table.clinicId),
 		index('ihc_encounters_doctor_idx').on(table.doctorId),
 		index('ihc_encounters_checked_in_by_idx').on(table.checkedInBy),
-		index('ihc_encounters_ended_by_idx').on(table.endedBy)
+		index('ihc_encounters_ended_by_idx').on(table.endedBy),
+		index('ihc_encounters_updated_by_idx').on(table.updatedBy)
 	]
 );
 
@@ -97,12 +100,19 @@ export const nursingAssessments = mysqlTable(
 		oxygenSaturation: int({ unsigned: true }),
 		weightKg: decimal({ precision: 5, scale: 1 }),
 		heightCm: decimal({ precision: 5, scale: 1 }),
+		createdBy: userId()
+			.notNull()
+			.references(() => user.id),
+		createdAt: createdAt(),
 		updatedBy: userId()
 			.notNull()
 			.references(() => user.id),
 		updatedAt: datetime({ fsp: 3 }).notNull()
 	},
-	(table) => [index('nursing_assessments_updated_by_idx').on(table.updatedBy)]
+	(table) => [
+		index('nursing_assessments_created_by_idx').on(table.createdBy),
+		index('nursing_assessments_updated_by_idx').on(table.updatedBy)
+	]
 );
 
 export const soapNotes = mysqlTable(
@@ -118,12 +128,19 @@ export const soapNotes = mysqlTable(
 		assessment: text().notNull(),
 		plan: text().notNull(),
 		workRelatedness: varchar({ length: 32 }).notNull(),
+		createdBy: userId()
+			.notNull()
+			.references(() => user.id),
+		createdAt: createdAt(),
 		updatedBy: userId()
 			.notNull()
 			.references(() => user.id),
 		updatedAt: datetime({ fsp: 3 }).notNull()
 	},
-	(table) => [index('soap_notes_updated_by_idx').on(table.updatedBy)]
+	(table) => [
+		index('soap_notes_created_by_idx').on(table.createdBy),
+		index('soap_notes_updated_by_idx').on(table.updatedBy)
+	]
 );
 
 // Daftar saran untuk form diagnosis. Kode di luar daftar tetap boleh, jadi diagnoses tidak punya FK ke sini.

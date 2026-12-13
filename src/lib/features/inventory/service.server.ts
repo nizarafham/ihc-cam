@@ -172,7 +172,11 @@ export async function setStockMinimum(
 		]);
 		if (!items.has(itemId)) throw new NotFoundError();
 		const before = await repository.findMinimum(tx, itemId, location.id);
-		await repository.upsertMinimum(tx, { itemId, locationId: location.id, minQty: input.minQty });
+		await repository.upsertMinimum(
+			tx,
+			{ itemId, locationId: location.id, minQty: input.minQty },
+			actor.userId
+		);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.STOCK_MINIMUM_SET,

@@ -8,17 +8,28 @@ import {
 	varchar
 } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 import { ihcEncounters } from './encounter.ts';
 
 // Tindakan tidak punya stok; BHP yang dipakai saat tindakan dicatat lewat pemberian obat/BHP (D-73).
-export const procedures = mysqlTable('procedures', {
-	id: primaryId(),
-	code: varchar({ length: 32 }).notNull().unique(),
-	name: varchar({ length: 255 }).notNull(),
-	isActive: boolean().notNull().default(true),
-	createdAt: createdAt()
-});
+export const procedures = mysqlTable(
+	'procedures',
+	{
+		id: primaryId(),
+		code: varchar({ length: 32 }).notNull().unique(),
+		name: varchar({ length: 255 }).notNull(),
+		isActive: boolean().notNull().default(true),
+		// NULL untuk baris dari seed (D-77).
+		createdBy: userId().references(() => user.id),
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
+	},
+	(table) => [
+		index('procedures_created_by_idx').on(table.createdBy),
+		index('procedures_updated_by_idx').on(table.updatedBy)
+	]
+);
 
 // Harga tindakan per perusahaan (D-73). Tidak pernah diubah: harga baru = baris baru.
 // Harga 0 berarti tindakan itu gratis untuk perusahaan tersebut.

@@ -149,7 +149,9 @@ export async function grantAccess(
 					role: input.role,
 					createdBy: actor.userId
 				}));
-			if (existing && !existing.isActive) await repository.setUserRoleActive(tx, existing.id, true);
+			if (existing && !existing.isActive) {
+				await repository.setUserRoleActive(tx, existing.id, true, actor.userId);
+			}
 			if (existing?.isActive && !companyId) throw accessExistsError();
 			if (companyId) await repository.insertScope(tx, userRoleId, companyId);
 			await recordAudit(tx, {
@@ -189,7 +191,9 @@ export async function revokeAccess(
 			if (removed === 0) throw new NotFoundError();
 		}
 		const remainingScopes = companyId ? await repository.countScopes(tx, userRole.id) : 0;
-		if (remainingScopes === 0) await repository.setUserRoleActive(tx, userRole.id, false);
+		if (remainingScopes === 0) {
+			await repository.setUserRoleActive(tx, userRole.id, false, actor.userId);
+		}
 		await recordAudit(tx, {
 			actorUserId: actor.userId,
 			actorRole: grantor.role,
@@ -255,8 +259,8 @@ export async function createClinic(
 ): Promise<void> {
 	try {
 		await db.transaction(async (tx) => {
-			const clinicId = await repository.insertClinic(tx, input);
-			await createClinicLocation(tx, clinicId);
+			const clinicId = await repository.insertClinic(tx, input, actor.userId);
+			await createClinicLocation(tx, clinicId, actor.userId);
 			await recordAudit(tx, {
 				actorUserId: actor.userId,
 				actorRole: actor.grants[0]?.role ?? null,
@@ -286,7 +290,7 @@ export async function setClinicActive(
 		const clinic = await repository.findClinicById(tx, clinicId);
 		if (!clinic) throw new NotFoundError();
 		if (clinic.isActive === isActive) return;
-		await repository.setClinicActive(tx, clinicId, isActive);
+		await repository.setClinicActive(tx, clinicId, isActive, actor.userId);
 		await recordAudit(tx, {
 			actorUserId: actor.userId,
 			actorRole: actor.grants[0]?.role ?? null,

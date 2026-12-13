@@ -48,7 +48,7 @@ async function ensureSupplier(tx: Tx) {
 	const suppliers = await repository.listSuppliers(tx, { activeOnly: false });
 	const existing = suppliers.find((supplier) => supplier.name === SEED_SUPPLIER.name);
 	if (existing) return { id: existing.id, created: 0 };
-	const supplierId = await repository.insertSupplier(tx, SEED_SUPPLIER);
+	const supplierId = await repository.insertSupplier(tx, SEED_SUPPLIER, null);
 	await recordAudit(tx, {
 		actorUserId: null,
 		actorRole: null,
