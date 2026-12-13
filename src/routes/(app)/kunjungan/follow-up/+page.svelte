@@ -61,7 +61,7 @@
 							<p class="text-xs text-muted-foreground">{followUp.employeeNumber ?? 'Tanpa NIK'}</p>
 						</Table.Cell>
 						<Table.Cell>{followUp.clinicName}</Table.Cell>
-						<Table.Cell>#{followUp.encounterId}</Table.Cell>
+						<Table.Cell class="font-mono text-sm">{followUp.encounterNumber}</Table.Cell>
 						<Table.Cell>
 							<div class="flex flex-wrap justify-center gap-2">
 								<ViewButton
@@ -69,7 +69,7 @@
 									label="Lihat pasien"
 								/>
 								<ViewButton
-									href={resolve('/(app)/kunjungan/[id]', { id: String(followUp.encounterId) })}
+									href={resolve('/(app)/kunjungan/[nomor]', { nomor: followUp.encounterNumber })}
 									label="Lihat kunjungan"
 								/>
 								{#if canManage}

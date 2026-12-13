@@ -53,6 +53,7 @@ export async function listReturns(db: DbOrTx, filter: ReturnFilter & ListWindow)
 	return db
 		.select({
 			id: stockReturns.id,
+			number: stockReturns.number,
 			status: stockReturns.status,
 			clinicName: clinics.name,
 			sentAt: stockReturns.sentAt,
@@ -80,6 +81,7 @@ export async function findReturnById(db: DbOrTx, returnId: number) {
 	const [row] = await db
 		.select({
 			id: stockReturns.id,
+			number: stockReturns.number,
 			status: stockReturns.status,
 			locationId: stockReturns.locationId,
 			companyId: clinics.companyId,
@@ -121,9 +123,24 @@ export async function listReturnLines(db: DbOrTx, returnId: number) {
 		.orderBy(asc(stockReturnLines.id));
 }
 
+export async function findReturnIdByNumber(db: DbOrTx, number: string) {
+	const [row] = await db
+		.select({ id: stockReturns.id })
+		.from(stockReturns)
+		.where(eq(stockReturns.number, number));
+	return row?.id;
+}
+
 export async function insertReturn(
 	db: DbOrTx,
-	values: { locationId: number; status: StockReturnStatus; reason: string; sentBy: string }
+	values: {
+		number: string;
+		locationId: number;
+		status: StockReturnStatus;
+		reason: string;
+		sentBy: string;
+		sentAt: Date;
+	}
 ): Promise<number> {
 	const [row] = await db.insert(stockReturns).values(values).$returningId();
 	if (!row) throw new Error('Insert stock_returns tidak mengembalikan id');

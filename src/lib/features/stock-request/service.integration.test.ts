@@ -11,6 +11,7 @@ import type { Tx } from '#lib/server/db/create-db.ts';
 import {
 	auditLogs,
 	clinics,
+	documentCounters,
 	companyItemPrices,
 	inventoryBalances,
 	inventoryBatches,
@@ -28,7 +29,8 @@ import {
 	insertTestClinic,
 	insertTestItem,
 	insertTestUser,
-	TEST_LIST
+	TEST_LIST,
+	testDocumentNumber
 } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, testDb, withRollback } from '#lib/server/db/test/test-db.ts';
 import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
@@ -119,7 +121,7 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 
 // Perawat meminta 10 strip = 100 tablet.
 async function submit(s: Setup) {
-	return createRequest(
+	const { id } = await createRequest(
 		s.nurse,
 		{
 			locationId: s.clinic.locationId,
@@ -128,6 +130,7 @@ async function submit(s: Setup) {
 		},
 		context
 	);
+	return id;
 }
 
 async function requestItemIdOf(requestId: number, actor: Actor) {
@@ -160,6 +163,8 @@ describe('alur permintaan stok (D-42, D-43)', () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx, 'TEST-RQ-ALUR');
 			const requestId = await submit(s);
+			const submitted = await getRequest(s.nurse, requestId);
+			expect(submitted.request.number).toMatch(new RegExp(`^PS-${s.clinic.code}-\\d{8}-0001$`));
 			const requestItemId = await requestItemIdOf(requestId, s.pharmacist);
 			await reviewRequest(
 				s.pharmacist,
@@ -385,8 +390,8 @@ describe('konkurensi pengiriman', () => {
 				lines: [{ itemId: created.item.itemId, itemUnitId: created.item.baseItemUnitId, qty: 10 }]
 			};
 			const requestIds = [
-				await createRequest(created.nurse, input, context),
-				await createRequest(created.nurse, input, context)
+				(await createRequest(created.nurse, input, context)).id,
+				(await createRequest(created.nurse, input, context)).id
 			];
 			const requestItemIds = await Promise.all(
 				requestIds.map((id) => requestItemIdOf(id, created.pharmacist))
@@ -437,7 +442,7 @@ describe('konkurensi pengiriman', () => {
 async function cleanup(created: {
 	pharmacist: Actor;
 	nurse: Actor;
-	clinic: { clinicId: number; locationId: number };
+	clinic: { clinicId: number; locationId: number; code: string };
 	item: { itemId: number };
 }) {
 	const userIds = [created.pharmacist.userId, created.nurse.userId];
@@ -477,6 +482,7 @@ async function cleanup(created: {
 		await tx.delete(units).where(inArray(units.id, unitIds));
 		await tx.delete(inventoryLocations).where(eq(inventoryLocations.id, created.clinic.locationId));
 		await tx.delete(clinics).where(eq(clinics.id, created.clinic.clinicId));
+		await tx.delete(documentCounters).where(eq(documentCounters.code, created.clinic.code));
 		await tx.delete(user).where(inArray(user.id, userIds));
 	});
 }
@@ -492,6 +498,7 @@ describe('listRequests', () => {
 			const insertRequests = (count: number) =>
 				tx.insert(stockRequests).values(
 					Array.from({ length: count }, () => ({
+						number: testDocumentNumber(),
 						locationId: clinic.locationId,
 						status: STOCK_REQUEST_STATUS.SUBMITTED,
 						requestedBy: nurse.userId

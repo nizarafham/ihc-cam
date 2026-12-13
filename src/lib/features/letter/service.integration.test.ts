@@ -15,6 +15,7 @@ import { insertTestActor, insertTestClinic } from '#lib/server/db/test/fixtures.
 import { withRollback } from '#lib/server/db/test/test-db.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import {
+	findLetterId,
 	getLetter,
 	issueReferral,
 	issueSickLeave,
@@ -71,21 +72,28 @@ const REFERRAL = {
 const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Istirahat', dueOn: '' };
 
 async function setup(tx: Tx, patient = BUDI) {
-	await insertTestClinic(tx, 'CMP-001');
+	const clinic = await insertTestClinic(tx, 'CMP-001');
 	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 	const doctor = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
-	const encounterId = await registerAndStartVisit(nurse, patient, context);
+	const { id: encounterId } = await registerAndStartVisit(nurse, patient, context);
 	const to = ENCOUNTER_STATUS.WITH_DOCTOR;
 	await moveEncounter(doctor, encounterId, { to, reason: '' }, context);
-	return { nurse, doctor, encounterId };
+	return { nurse, doctor, encounterId, clinicCode: clinic.code };
 }
 
 describe('surat (D-66)', () => {
 	it('surat sakit tidak memuat diagnosis dan menghitung lama istirahat', async () => {
 		await withRollback(async (tx) => {
-			const { doctor, encounterId } = await setup(tx);
+			const { doctor, encounterId, clinicCode } = await setup(tx);
 			await saveSoap(doctor, encounterId, SOAP, context);
-			const letterId = await issueSickLeave(doctor, encounterId, SICK_LEAVE, context);
+			const { id: letterId, number } = await issueSickLeave(
+				doctor,
+				encounterId,
+				SICK_LEAVE,
+				context
+			);
+			expect(number).toMatch(new RegExp(`^SS-${clinicCode}-\\d{8}-0001$`));
+			expect(await findLetterId(number)).toBe(letterId);
 			const { content } = await getLetter(doctor, encounterId, letterId, context);
 			expect(content).toMatchObject({
 				type: 'SICK_LEAVE',
@@ -102,7 +110,7 @@ describe('surat (D-66)', () => {
 			const issue = () => issueReferral(doctor, encounterId, REFERRAL, context);
 			await expect(issue()).rejects.toThrow(ValidationError);
 			await saveSoap(doctor, encounterId, SOAP, context);
-			const { content } = await getLetter(doctor, encounterId, await issue(), context);
+			const { content } = await getLetter(doctor, encounterId, (await issue()).id, context);
 			expect(content).toMatchObject({ diagnoses: [{ kind: 'PRIMARY', icd10Code: 'J06.9' }] });
 		});
 	});
@@ -117,7 +125,7 @@ describe('surat (D-66)', () => {
 				issueSickLeave(actor, encounterId, SICK_LEAVE, context);
 			await expect(issueAs(nurse)).rejects.toThrow(ConflictError);
 			await expect(issueAs(other)).rejects.toThrow(ConflictError);
-			const letterId = await issueAs(doctor);
+			const { id: letterId } = await issueAs(doctor);
 
 			const outsider = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-LAIN');
 			await expect(getLetter(outsider, encounterId, letterId, context)).rejects.toThrow(
@@ -129,7 +137,7 @@ describe('surat (D-66)', () => {
 	it('surat lama tidak berubah saat biodata diubah, dan pembatalan hanya sekali', async () => {
 		await withRollback(async (tx) => {
 			const { nurse, doctor, encounterId } = await setup(tx);
-			const letterId = await issueSickLeave(doctor, encounterId, SICK_LEAVE, context);
+			const { id: letterId } = await issueSickLeave(doctor, encounterId, SICK_LEAVE, context);
 			const { encounter } = await getEncounter(nurse, encounterId, context);
 			await updatePatient(nurse, encounter.patientId, { ...BUDI, name: 'NAMA BARU' }, context);
 			const { content } = await getLetter(doctor, encounterId, letterId, context);
@@ -155,9 +163,14 @@ describe('status kelayakan kerja (AC-25, D-65)', () => {
 			await change(doctor, 'FIT');
 
 			const { encounter } = await getEncounter(doctor, encounterId, context);
+			const encounterNumber = encounter.number;
 			expect(await listFitnessChanges(encounter.patientId)).toMatchObject([
-				{ statusBefore: 'TEMPORARY_UNFIT', statusAfter: 'FIT', encounterId },
-				{ statusBefore: 'FIT_WITH_RECOMMENDATION', statusAfter: 'TEMPORARY_UNFIT', encounterId }
+				{ statusBefore: 'TEMPORARY_UNFIT', statusAfter: 'FIT', encounterNumber },
+				{
+					statusBefore: 'FIT_WITH_RECOMMENDATION',
+					statusAfter: 'TEMPORARY_UNFIT',
+					encounterNumber
+				}
 			]);
 			const logs = await tx
 				.select({ reason: auditLogs.reason })

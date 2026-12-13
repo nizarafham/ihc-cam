@@ -160,6 +160,8 @@ test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanp
 	const nurse = await browser.newPage();
 	await login(nurse, STAFF_SATU);
 	const path = await registerVisit(nurse, uniquePatient('PASIEN DENGAN DOKTER'));
+	// Nomor kunjungan memuat kode perusahaan dan tanggal, bukan id database (D-79).
+	expect(path).toMatch(/^\/kunjungan\/KJ-CMP001-\d{8}-\d{4,}$/);
 	await fillAssessment(nurse, 'Demam dan batuk');
 	await nurse.getByRole('button', { name: 'Kirim ke dokter' }).click();
 	await confirm(nurse, 'Kirim');
@@ -198,6 +200,8 @@ test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanp
 
 	await page.getByRole('link', { name: 'PDF' }).click();
 	await expect(heading(page, 'Surat keterangan sakit')).toBeVisible();
+	await expect(page).toHaveURL(/\/surat\/SS-CMP001-\d{8}-\d{4,}$/);
+	await expect(page.getByText(/^Nomor SS-CMP001-\d{8}-\d{4,}$/)).toBeVisible();
 	await expect(page.getByText('1 hari')).toBeVisible();
 	await expect(page.getByText('dr. Contoh Satu')).toBeVisible();
 	await expect(page.getByText(/J06|ISPA/)).toHaveCount(0);

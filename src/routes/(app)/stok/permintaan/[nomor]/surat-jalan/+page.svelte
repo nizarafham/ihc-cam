@@ -24,13 +24,13 @@
 </script>
 
 <svelte:head>
-	<title>Surat Jalan Permintaan #{request.id} · IHC</title>
+	<title>Surat Jalan {request.number} · IHC</title>
 </svelte:head>
 
 <div class="mx-auto max-w-4xl space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
 		<BackButton
-			href={resolve('/(app)/stok/permintaan/[id]', { id: String(request.id) })}
+			href={resolve('/(app)/stok/permintaan/[nomor]', { nomor: request.number })}
 			label="Permintaan"
 		/>
 		<Button variant="secondary" onclick={() => window.print()}>
@@ -41,7 +41,7 @@
 
 	<div class="space-y-1">
 		<h1 class="text-2xl font-semibold">Surat Jalan</h1>
-		<p class="text-sm">Permintaan stok #{request.id}</p>
+		<p class="text-sm">Permintaan stok {request.number}</p>
 	</div>
 
 	<dl class="grid gap-4 text-sm sm:grid-cols-2">

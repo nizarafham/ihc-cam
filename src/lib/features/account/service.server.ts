@@ -244,6 +244,20 @@ export async function listCompanyOptions(actor: Actor) {
 	});
 }
 
+// Versi berhalaman dari listCompanyOptions, untuk tabel per perusahaan yang bisa panjang.
+export async function listCompanyOptionPage(
+	actor: Actor,
+	{ search, paging }: { search: string; paging: Paging }
+) {
+	const filter = companyFilterOf(actor.grants);
+	const where = { companyIds: filter.all ? null : filter.companyIds, search };
+	const [companies, total] = await Promise.all([
+		repository.listClinicOptionPage(db, { ...where, ...listWindow(paging) }),
+		repository.countClinicOptions(db, where)
+	]);
+	return { companies, total };
+}
+
 export async function listClinicPage(paging: Paging) {
 	const [clinics, total] = await Promise.all([
 		repository.listClinicPage(db, listWindow(paging)),
@@ -259,6 +273,9 @@ export async function createClinic(
 ): Promise<void> {
 	try {
 		await db.transaction(async (tx) => {
+			if (await repository.isClinicCodeTaken(tx, input.code)) {
+				throw new ConflictError('Kode ini sudah dipakai klinik lain.');
+			}
 			const clinicId = await repository.insertClinic(tx, input, actor.userId);
 			await createClinicLocation(tx, clinicId, actor.userId);
 			await recordAudit(tx, {

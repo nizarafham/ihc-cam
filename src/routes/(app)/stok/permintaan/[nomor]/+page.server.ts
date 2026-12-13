@@ -9,6 +9,7 @@ import {
 } from '#lib/features/stock-request/constants.ts';
 import { receiveSchema, reviewSchema, shipSchema } from '#lib/features/stock-request/schema.ts';
 import {
+	findRequestId,
 	getRequest,
 	getShipmentPlan,
 	receiveRequest,
@@ -18,12 +19,13 @@ import {
 import { requireRole } from '#lib/server/authz.ts';
 import { withHttpErrors } from '#lib/server/errors.ts';
 import { formFailure } from '#lib/server/form-failure.ts';
-import { idParam } from '#lib/server/params.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const actor = requireRole(locals, REQUEST_VIEWER_ROLES);
-	const detail = await withHttpErrors(() => getRequest(actor, idParam(params.id)));
+	const detail = await withHttpErrors(async () =>
+		getRequest(actor, await findRequestId(params.nomor))
+	);
 	const { items, permissions } = detail;
 
 	const reviewForm = permissions.canReview
@@ -89,7 +91,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 export const actions: Actions = {
 	tinjau: async ({ request, locals, params }) => {
 		const actor = requireRole(locals, REVIEWER_ROLES);
-		const requestId = idParam(params.id);
+		const requestId = await withHttpErrors(() => findRequestId(params.nomor));
 		const form = await superValidate(request, zod4(reviewSchema), { id: 'review' });
 		if (!form.valid) return fail(400, { form });
 
@@ -103,7 +105,7 @@ export const actions: Actions = {
 
 	kirim: async ({ request, locals, params }) => {
 		const actor = requireRole(locals, REVIEWER_ROLES);
-		const requestId = idParam(params.id);
+		const requestId = await withHttpErrors(() => findRequestId(params.nomor));
 		const form = await superValidate(request, zod4(shipSchema), { id: 'ship' });
 		if (!form.valid) return fail(400, { form });
 
@@ -117,7 +119,7 @@ export const actions: Actions = {
 
 	terima: async ({ request, locals, params }) => {
 		const actor = requireRole(locals, REQUESTER_ROLES);
-		const requestId = idParam(params.id);
+		const requestId = await withHttpErrors(() => findRequestId(params.nomor));
 		const form = await superValidate(request, zod4(receiveSchema), { id: 'receive' });
 		if (!form.valid) return fail(400, { form });
 

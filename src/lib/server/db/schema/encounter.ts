@@ -12,7 +12,7 @@ import {
 } from 'drizzle-orm/mysql-core';
 import { clinics } from './account.ts';
 import { user } from './auth.ts';
-import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
+import { createdAt, documentNumber, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 import { patients } from './patient.ts';
 
 // Satu kunjungan ke klinik IHC. company_id dan department adalah snapshot saat kunjungan (BR-026).
@@ -20,6 +20,7 @@ export const ihcEncounters = mysqlTable(
 	'ihc_encounters',
 	{
 		id: primaryId(),
+		number: documentNumber(),
 		patientId: foreignId()
 			.notNull()
 			.references(() => patients.id),

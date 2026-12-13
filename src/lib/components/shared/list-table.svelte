@@ -6,11 +6,14 @@
 	import PageSize from './page-size.svelte';
 
 	// Tabel daftar: jumlah baris di kiri atas, nomor halaman di kanan bawah.
-	let { total, paging, children }: { total: number; paging: Paging; children: Snippet } = $props();
+	// `prefix` untuk daftar kedua dan seterusnya di satu halaman (lihat listParam).
+	type Props = { total: number; paging: Paging; prefix?: string; children: Snippet };
+
+	let { total, paging, prefix, children }: Props = $props();
 </script>
 
 <div class="space-y-3">
-	<PageSize {paging} />
+	<PageSize {paging} {prefix} />
 	<Table.Root>{@render children()}</Table.Root>
-	<ListPagination {total} {paging} />
+	<ListPagination {total} {paging} {prefix} />
 </div>

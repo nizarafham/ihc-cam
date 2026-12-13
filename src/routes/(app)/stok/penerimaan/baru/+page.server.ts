@@ -7,6 +7,7 @@ import { receiptSchema } from '#lib/features/purchasing/schema.ts';
 import { createReceipt, listSuppliers } from '#lib/features/purchasing/service.server.ts';
 import { todayInJakarta } from '#lib/dates.ts';
 import { requireRole } from '#lib/server/authz.ts';
+import type { CreatedDocument } from '#lib/server/document-number.ts';
 import { formFailure } from '#lib/server/form-failure.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -35,12 +36,12 @@ export const actions: Actions = {
 		const form = await superValidate(request, zod4(receiptSchema));
 		if (!form.valid) return fail(400, { form });
 
-		let receiptId: number;
+		let receipt: CreatedDocument;
 		try {
-			receiptId = await createReceipt(actor, form.data);
+			receipt = await createReceipt(actor, form.data);
 		} catch (cause) {
 			return formFailure(form, cause);
 		}
-		redirect(303, `/stok/penerimaan/${receiptId}`);
+		redirect(303, `/stok/penerimaan/${receipt.number}`);
 	}
 };

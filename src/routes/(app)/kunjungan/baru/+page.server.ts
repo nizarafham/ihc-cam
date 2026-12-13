@@ -16,6 +16,7 @@ import {
 } from '#lib/features/patient/schema.ts';
 import { DuplicatePatientError } from '#lib/features/patient/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
+import type { CreatedDocument } from '#lib/server/document-number.ts';
 import { formFailure, noticeFailure } from '#lib/server/form-failure.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -52,13 +53,13 @@ export const actions: Actions = {
 		const input = startVisitSchema.safeParse(Object.fromEntries(await request.formData()));
 		if (!input.success) return fail(400, { notice: 'Pilih pasien dulu.' });
 
-		let encounterId: number;
+		let visit: CreatedDocument;
 		try {
-			encounterId = await startVisit(actor, input.data, { requestId: locals.requestId });
+			visit = await startVisit(actor, input.data, { requestId: locals.requestId });
 		} catch (cause) {
 			return noticeFailure(cause);
 		}
-		redirect(303, `/kunjungan/${encounterId}`);
+		redirect(303, `/kunjungan/${visit.number}`);
 	},
 
 	daftar: async ({ request, locals }) => {
@@ -66,15 +67,15 @@ export const actions: Actions = {
 		const form = await superValidate(request, zod4(patientSchema));
 		if (!form.valid) return fail(400, { form });
 
-		let encounterId: number;
+		let visit: CreatedDocument;
 		try {
-			encounterId = await registerAndStartVisit(actor, form.data, {
+			visit = await registerAndStartVisit(actor, form.data, {
 				requestId: locals.requestId
 			});
 		} catch (cause) {
 			return registrationFailure(form, cause);
 		}
-		redirect(303, `/kunjungan/${encounterId}`);
+		redirect(303, `/kunjungan/${visit.number}`);
 	},
 
 	// Orang yang sama dari perusahaan lain: dipindahkan dengan NIK dan bagian dari form (D-70).
@@ -85,14 +86,14 @@ export const actions: Actions = {
 		const target = patientTransferSchema.safeParse(Object.fromEntries(formData));
 		if (!form.valid || !target.success) return fail(400, { form });
 
-		let encounterId: number;
+		let visit: CreatedDocument;
 		try {
-			encounterId = await transferAndStartVisit(actor, target.data.transferPatientId, form.data, {
+			visit = await transferAndStartVisit(actor, target.data.transferPatientId, form.data, {
 				requestId: locals.requestId
 			});
 		} catch (cause) {
 			return registrationFailure(form, cause);
 		}
-		redirect(303, `/kunjungan/${encounterId}`);
+		redirect(303, `/kunjungan/${visit.number}`);
 	}
 };

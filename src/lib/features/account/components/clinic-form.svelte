@@ -41,6 +41,18 @@
 		</Form.Control>
 		<Form.FieldErrors />
 	</Form.Field>
+	<Form.Field {form} name="code">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Kode perusahaan</Form.Label>
+				<Input {...props} bind:value={$formData.code} class="uppercase" />
+			{/snippet}
+		</Form.Control>
+		<Form.Description>
+			Dipakai di nomor dokumen, misalnya KJ-KODE-20261213-0001. Tidak bisa diubah.
+		</Form.Description>
+		<Form.FieldErrors />
+	</Form.Field>
 	<Form.Field {form} name="name">
 		<Form.Control>
 			{#snippet children({ props })}

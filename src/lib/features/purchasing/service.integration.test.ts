@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLE } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
@@ -6,8 +6,13 @@ import { REFERENCE_TYPE } from '#lib/features/inventory/constants.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { inventoryLedger, suppliers } from '#lib/server/db/schema/index.ts';
-import { insertTestItem, insertTestUser, TEST_LIST } from '#lib/server/db/test/fixtures.ts';
+import { inventoryLedger, suppliers, units } from '#lib/server/db/schema/index.ts';
+import {
+	insertTestItem,
+	insertTestUser,
+	TEST_LIST,
+	testDocumentNumber
+} from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import * as repository from './repository.server.ts';
 import {
@@ -65,7 +70,7 @@ describe('createReceipt (D-50, D-71)', () => {
 			const [, boxId] = tablet.conversionItemUnitIds;
 			if (boxId === undefined) throw new Error('Satuan box tidak terbentuk');
 
-			const receiptId = await createReceipt(actor, {
+			const { id: receiptId, number } = await createReceipt(actor, {
 				supplierId,
 				receivedOn: '2026-12-09',
 				note: '',
@@ -74,6 +79,7 @@ describe('createReceipt (D-50, D-71)', () => {
 					{ itemId: gauze.itemId, itemUnitId: gauze.baseItemUnitId, qty: 30, expiresOn: '' }
 				]
 			});
+			expect(number).toMatch(/^PN-CAM-\d{8}-\d{4}$/);
 
 			const warehouseId = await requireWarehouseId(tx);
 			expect(await ledgerOf(tx, receiptId)).toEqual([
@@ -151,15 +157,52 @@ describe('kolom pelaku pemasok (D-77)', () => {
 });
 
 describe('listReceipts', () => {
+	it('menjumlah barang per satuan dasar: 2 box (200 tablet) dan 50 tablet menjadi 250 tablet', async () => {
+		await withRollback(async (tx) => {
+			const { actor, supplierId, tablet, gauze } = await setup(tx);
+			const [, boxId] = tablet.conversionItemUnitIds;
+			if (boxId === undefined) throw new Error('Satuan box tidak terbentuk');
+			const { id } = await createReceipt(actor, {
+				supplierId,
+				receivedOn: '2026-12-09',
+				note: '',
+				lines: [
+					{ itemId: tablet.itemId, itemUnitId: boxId, qty: 2, expiresOn: '2027-12-31' },
+					{
+						itemId: tablet.itemId,
+						itemUnitId: tablet.baseItemUnitId,
+						qty: 50,
+						expiresOn: '2028-01-31'
+					},
+					{ itemId: gauze.itemId, itemUnitId: gauze.baseItemUnitId, qty: 30, expiresOn: '' }
+				]
+			});
+
+			const unitRows = await tx
+				.select({ id: units.id, name: units.name })
+				.from(units)
+				.where(inArray(units.id, [tablet.baseUnitId, gauze.baseUnitId]));
+			const nameOf = (unitId: number) => unitRows.find((unit) => unit.id === unitId)?.name;
+			const { receipts } = await listReceipts({ search: 'PEMASOK', ...TEST_LIST });
+			const quantities = receipts.find((receipt) => receipt.id === id)?.quantities ?? [];
+			expect([...quantities].sort((a, b) => b.qty - a.qty)).toEqual([
+				{ unitName: nameOf(tablet.baseUnitId), qty: 250 },
+				{ unitName: nameOf(gauze.baseUnitId), qty: 30 }
+			]);
+		});
+	});
+
 	it('memakai jumlah query yang sama untuk 1 dan 50 penerimaan', async () => {
 		await withRollback(async (tx) => {
 			const { actor, supplierId } = await setup(tx);
 			const insert = () =>
 				repository.insertReceipt(tx, {
+					number: testDocumentNumber(),
 					supplierId,
 					receivedOn: '2026-12-09',
 					note: null,
-					createdBy: actor.userId
+					createdBy: actor.userId,
+					createdAt: new Date()
 				});
 			await insert();
 			const single = await countQueries(() => listReceipts({ search: 'PEMASOK', ...TEST_LIST }));

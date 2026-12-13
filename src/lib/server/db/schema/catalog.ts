@@ -1,4 +1,12 @@
-import { boolean, decimal, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
+import {
+	boolean,
+	customType,
+	decimal,
+	index,
+	int,
+	mysqlTable,
+	varchar
+} from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
 import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 
@@ -73,6 +81,37 @@ export const itemUnits = mysqlTable(
 		index('item_units_unit_idx').on(table.unitId),
 		index('item_units_created_by_idx').on(table.createdBy),
 		index('item_units_updated_by_idx').on(table.updatedBy)
+	]
+);
+
+// Drizzle 0.45 belum punya tipe blob untuk MySQL. mediumblob menampung sampai 16 MB; foto dibatasi 200 KB.
+const mediumBlob = customType<{ data: Buffer; driverData: Buffer }>({
+	dataType: () => 'mediumblob'
+});
+
+// Satu foto per item, sudah dikompres di browser (D-78). Mengganti foto menimpa baris ini;
+// siapa dan kapan tercatat di kolom pelaku dan audit_logs.
+export const itemPhotos = mysqlTable(
+	'item_photos',
+	{
+		id: primaryId(),
+		itemId: foreignId()
+			.notNull()
+			.unique()
+			.references(() => inventoryItems.id),
+		contentType: varchar({ length: 32 }).notNull(),
+		sizeBytes: int({ unsigned: true }).notNull(),
+		content: mediumBlob().notNull(),
+		createdBy: userId()
+			.notNull()
+			.references(() => user.id),
+		createdAt: createdAt(),
+		updatedBy: userId().references(() => user.id),
+		updatedAt: updatedAt()
+	},
+	(table) => [
+		index('item_photos_created_by_idx').on(table.createdBy),
+		index('item_photos_updated_by_idx').on(table.updatedBy)
 	]
 );
 

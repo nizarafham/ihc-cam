@@ -9,7 +9,12 @@ import { patientSchema } from '#lib/features/patient/schema.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { auditLogs, encounterLetters, ihcEncounters } from '#lib/server/db/schema/index.ts';
-import { insertTestActor, insertTestClinic, TEST_LIST } from '#lib/server/db/test/fixtures.ts';
+import {
+	insertTestActor,
+	insertTestClinic,
+	TEST_LIST,
+	testDocumentNumber
+} from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { NotFoundError } from '#lib/server/errors.ts';
 import { AUDIT_ACTION } from './constants.ts';
@@ -68,7 +73,7 @@ function sickLeave(restFrom: string, restUntil: string, restDays: number) {
 async function setupVisits(tx: Tx) {
 	await insertTestClinic(tx, COMPANY);
 	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, COMPANY);
-	const finishedId = await registerAndStartVisit(
+	const { id: finishedId } = await registerAndStartVisit(
 		nurse,
 		patientInput('PIC-1', 'PASIEN PIC'),
 		context
@@ -93,6 +98,7 @@ describe('kunjungan IHC untuk PIC (D-75)', () => {
 			const { nurse, finishedId } = await setupVisits(tx);
 			await tx.insert(encounterLetters).values([
 				{
+					number: testDocumentNumber(),
 					encounterId: finishedId,
 					type: LETTER_TYPE.SICK_LEAVE,
 					content: sickLeave('2026-12-11', '2026-12-13', 3),
@@ -102,6 +108,7 @@ describe('kunjungan IHC untuk PIC (D-75)', () => {
 					voidReason: 'Salah tanggal'
 				},
 				{
+					number: testDocumentNumber(),
 					encounterId: finishedId,
 					type: LETTER_TYPE.SICK_LEAVE,
 					content: sickLeave('2026-12-11', '2026-12-12', 2),
@@ -162,6 +169,7 @@ describe('kunjungan IHC untuk PIC (D-75)', () => {
 			await tx.insert(ihcEncounters).values(
 				Array.from({ length: 49 }, () => ({
 					...visit,
+					number: testDocumentNumber(),
 					companyId: COMPANY,
 					status: ENCOUNTER_STATUS.FINISHED,
 					outcome: OUTCOME.DISCHARGED,

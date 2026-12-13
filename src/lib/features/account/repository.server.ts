@@ -199,6 +199,7 @@ const clinicColumns = {
 	companyId: clinics.companyId,
 	companyName: clinics.companyName,
 	name: clinics.name,
+	code: clinics.code,
 	isActive: clinics.isActive
 };
 
@@ -237,6 +238,42 @@ export async function listClinics(
 		.orderBy(asc(clinics.companyName));
 }
 
+export type ClinicOptionFilter = { companyIds: string[] | null; search: string };
+
+// Klinik aktif dalam scope; dicari lewat nama perusahaan atau nama klinik.
+function clinicOptionWhere(filter: ClinicOptionFilter) {
+	const conditions: SQL[] = [eq(clinics.isActive, true)];
+	if (filter.companyIds) conditions.push(inArray(clinics.companyId, filter.companyIds));
+	if (filter.search) {
+		const pattern = containsPattern(filter.search);
+		const search = or(like(clinics.companyName, pattern), like(clinics.name, pattern));
+		if (search) conditions.push(search);
+	}
+	return and(...conditions);
+}
+
+export async function listClinicOptionPage(db: DbOrTx, filter: ClinicOptionFilter & ListWindow) {
+	if (filter.companyIds?.length === 0) return [];
+	return db
+		.select(clinicColumns)
+		.from(clinics)
+		.where(clinicOptionWhere(filter))
+		.orderBy(...sortOrder(CLINIC_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countClinicOptions(db: DbOrTx, filter: ClinicOptionFilter) {
+	if (filter.companyIds?.length === 0) return 0;
+	const [row] = await db.select({ total: count() }).from(clinics).where(clinicOptionWhere(filter));
+	return row?.total ?? 0;
+}
+
+export async function isClinicCodeTaken(db: DbOrTx, code: string) {
+	const [row] = await db.select({ id: clinics.id }).from(clinics).where(eq(clinics.code, code));
+	return row !== undefined;
+}
+
 export async function findClinicByCompanyId(db: DbOrTx, companyId: string) {
 	const [row] = await db
 		.select({ id: clinics.id, isActive: clinics.isActive })
@@ -269,7 +306,7 @@ export async function findClinicById(db: DbOrTx, clinicId: number) {
 
 export async function insertClinic(
 	db: DbOrTx,
-	values: { companyId: string; companyName: string; name: string },
+	values: { companyId: string; companyName: string; name: string; code: string },
 	createdBy: string | null
 ) {
 	const [row] = await db

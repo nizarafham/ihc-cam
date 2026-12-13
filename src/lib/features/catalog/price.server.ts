@@ -1,6 +1,7 @@
 // Harga jual Farmasi CAM ke klinik tiap perusahaan, per satuan dasar item (D-72).
 // Klinik hanya melihat harga perusahaannya sendiri, lewat kiriman stok yang ditujukan ke kliniknya.
-import { listCompanyOptions } from '#lib/features/account/service.server.ts';
+import { listCompanyOptionPage, listCompanyOptions } from '#lib/features/account/service.server.ts';
+import type { Paging } from '#lib/list-query.ts';
 import { centsToDecimal, toCents } from '#lib/money.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
 import type { Actor } from '#lib/server/authz.ts';
@@ -25,14 +26,18 @@ export async function findCompanyPrices(
 }
 
 // Satu baris per klinik aktif dalam scope, termasuk yang harganya belum diatur.
-export async function listItemPrices(actor: Actor, itemId: number) {
-	const companies = await listCompanyOptions(actor);
+export async function listItemPricePage(
+	actor: Actor,
+	itemId: number,
+	query: { search: string; paging: Paging }
+) {
+	const { companies, total } = await listCompanyOptionPage(actor, query);
 	const prices = await repository.listCurrentPrices(db, {
 		itemIds: [itemId],
 		companyIds: companies.map((company) => company.companyId)
 	});
 	const byCompany = new Map(prices.map((price) => [price.companyId, price]));
-	return companies.map((company) => {
+	const rows = companies.map((company) => {
 		const price = byCompany.get(company.companyId);
 		return {
 			companyId: company.companyId,
@@ -42,6 +47,7 @@ export async function listItemPrices(actor: Actor, itemId: number) {
 			changedByName: price?.createdByName ?? null
 		};
 	});
+	return { prices: rows, total };
 }
 
 // Harga lama tidak ditimpa; kiriman dan pemberian obat yang sudah tercatat memakai snapshot-nya.

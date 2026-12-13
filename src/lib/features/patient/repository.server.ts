@@ -12,6 +12,7 @@ const patientColumns = {
 	clinicId: clinics.id,
 	clinicName: clinics.name,
 	clinicIsActive: clinics.isActive,
+	clinicCode: clinics.code,
 	employeeNumber: patients.employeeNumber,
 	name: patients.name,
 	birthDate: patients.birthDate,

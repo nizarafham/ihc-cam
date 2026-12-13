@@ -46,6 +46,7 @@ const inScope = (scope: CompanyScope) =>
 export async function insertEncounter(
 	db: DbOrTx,
 	values: {
+		number: string;
 		patientId: number;
 		clinicId: number;
 		companyId: string;
@@ -85,6 +86,7 @@ export async function findEncounterById(db: DbOrTx, encounterId: number) {
 	const [row] = await db
 		.select({
 			...stateColumns,
+			number: ihcEncounters.number,
 			patientName: patients.name,
 			patientCompanyId: patients.companyId,
 			employeeNumber: ihcEncounters.employeeNumber,
@@ -92,6 +94,7 @@ export async function findEncounterById(db: DbOrTx, encounterId: number) {
 			sex: patients.sex,
 			department: ihcEncounters.department,
 			clinicName: clinics.name,
+			clinicCode: clinics.code,
 			companyName: clinics.companyName,
 			checkedInAt: ihcEncounters.checkedInAt,
 			starterName: starters.name,
@@ -111,19 +114,27 @@ export async function findEncounterById(db: DbOrTx, encounterId: number) {
 	return row;
 }
 
-export async function findEncounterIdOfPatient(
+export async function findEncounterIdByNumber(db: DbOrTx, number: string) {
+	const [row] = await db
+		.select({ id: ihcEncounters.id })
+		.from(ihcEncounters)
+		.where(eq(ihcEncounters.number, number));
+	return row?.id;
+}
+
+export async function findEncounterOfPatient(
 	db: DbOrTx,
 	patientId: number,
 	statuses: readonly EncounterStatus[]
 ) {
 	const [row] = await db
-		.select({ id: ihcEncounters.id })
+		.select({ id: ihcEncounters.id, number: ihcEncounters.number })
 		.from(ihcEncounters)
 		.where(
 			and(eq(ihcEncounters.patientId, patientId), inArray(ihcEncounters.status, [...statuses]))
 		)
 		.limit(1);
-	return row?.id;
+	return row;
 }
 
 export type EncounterChanges = Partial<{
@@ -150,6 +161,7 @@ export async function updateEncounter(
 
 const listColumns = {
 	id: ihcEncounters.id,
+	number: ihcEncounters.number,
 	patientId: ihcEncounters.patientId,
 	patientName: patients.name,
 	employeeNumber: ihcEncounters.employeeNumber,
@@ -553,8 +565,9 @@ export async function findFollowUpOfEncounter(db: DbOrTx, encounterId: number) {
 // Kunjungan asal, jika kunjungan ini adalah kontrol (D-62).
 export async function findControlSource(db: DbOrTx, visitEncounterId: number) {
 	const [row] = await db
-		.select({ encounterId: followUpRecords.encounterId, dueOn: followUpRecords.dueOn })
+		.select({ encounterNumber: ihcEncounters.number, dueOn: followUpRecords.dueOn })
 		.from(followUpRecords)
+		.innerJoin(ihcEncounters, eq(ihcEncounters.id, followUpRecords.encounterId))
 		.where(eq(followUpRecords.visitEncounterId, visitEncounterId));
 	return row;
 }
@@ -585,7 +598,7 @@ export async function listFollowUps(db: DbOrTx, filter: FollowUpFilter & ListWin
 		.select({
 			id: followUpRecords.id,
 			dueOn: followUpRecords.dueOn,
-			encounterId: followUpRecords.encounterId,
+			encounterNumber: ihcEncounters.number,
 			patientId: patients.id,
 			patientName: patients.name,
 			employeeNumber: ihcEncounters.employeeNumber,
@@ -650,7 +663,7 @@ export async function listFitnessChanges(db: DbOrTx, patientId: number) {
 	return db
 		.select({
 			id: fitnessStatusChanges.id,
-			encounterId: fitnessStatusChanges.encounterId,
+			encounterNumber: ihcEncounters.number,
 			statusBefore: fitnessStatusChanges.statusBefore,
 			statusAfter: fitnessStatusChanges.statusAfter,
 			reason: fitnessStatusChanges.reason,
@@ -658,6 +671,7 @@ export async function listFitnessChanges(db: DbOrTx, patientId: number) {
 			deciderName: user.name
 		})
 		.from(fitnessStatusChanges)
+		.innerJoin(ihcEncounters, eq(ihcEncounters.id, fitnessStatusChanges.encounterId))
 		.innerJoin(user, eq(user.id, fitnessStatusChanges.decidedBy))
 		.where(eq(fitnessStatusChanges.patientId, patientId))
 		.orderBy(desc(fitnessStatusChanges.id));

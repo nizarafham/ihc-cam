@@ -1,7 +1,7 @@
 import { datetime, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
 import { inventoryItems } from './catalog.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, documentNumber, foreignId, primaryId, userId } from './columns.ts';
 import { inventoryBatches, inventoryLocations } from './inventory.ts';
 
 // Retur kelebihan stok klinik ke gudang CAM (D-56).
@@ -9,6 +9,7 @@ export const stockReturns = mysqlTable(
 	'stock_returns',
 	{
 		id: primaryId(),
+		number: documentNumber(),
 		locationId: foreignId()
 			.notNull()
 			.references(() => inventoryLocations.id),

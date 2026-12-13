@@ -15,3 +15,6 @@ export const createdAt = () =>
 
 // NULL berarti baris belum pernah diubah (D-77).
 export const updatedAt = () => datetime({ fsp: 3 });
+
+// Nomor dokumen yang dilihat orang, misalnya KJ-CMP001-20261213-0007 (D-79).
+export const documentNumber = () => varchar({ length: 40 }).notNull().unique();

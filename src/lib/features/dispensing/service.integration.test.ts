@@ -12,6 +12,7 @@ import type { Tx } from '#lib/server/db/create-db.ts';
 import {
 	auditLogs,
 	clinics,
+	documentCounters,
 	companyItemPrices,
 	dispensingBatches,
 	dispensings,
@@ -79,7 +80,7 @@ async function setup(tx: Tx, companyId = 'CMP-DSP') {
 			actorUserId: nurse.userId
 		}))
 	);
-	const encounterId = await registerAndStartVisit(
+	const { id: encounterId } = await registerAndStartVisit(
 		nurse,
 		patientSchema.parse({
 			companyId,
@@ -276,7 +277,7 @@ describe('konkurensi', () => {
 	it('memberi obat dan menyelesaikan kunjungan bersamaan tidak meninggalkan obat di luar kunjungan', async () => {
 		const s = await testDb.transaction(async (tx) => setupCommitted(tx));
 		try {
-			const visit = await registerAndStartVisit(
+			const { id: visit } = await registerAndStartVisit(
 				s.nurse,
 				patientSchema.parse({
 					companyId: s.companyId,
@@ -372,6 +373,7 @@ async function cleanup(s: Awaited<ReturnType<typeof setupCommitted>>) {
 		await tx.delete(units).where(inArray(units.id, unitIds));
 		await tx.delete(inventoryLocations).where(eq(inventoryLocations.id, s.clinic.locationId));
 		await tx.delete(clinics).where(eq(clinics.id, s.clinic.clinicId));
+		await tx.delete(documentCounters).where(eq(documentCounters.code, s.clinic.code));
 		await tx.delete(user).where(eq(user.id, s.nurse.userId));
 	});
 }

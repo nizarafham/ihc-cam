@@ -85,7 +85,7 @@ describe('retur klinik ke gudang (D-56)', () => {
 	it('kirim 10 terima 9: klinik −10, gudang +9, kurang terima tercatat per baris', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx, 'TEST-RT-ALUR');
-			const returnId = await sendReturn(
+			const { id: returnId, number } = await sendReturn(
 				s.nurse,
 				{
 					locationId: s.clinic.locationId,
@@ -94,6 +94,7 @@ describe('retur klinik ke gudang (D-56)', () => {
 				},
 				context
 			);
+			expect(number).toMatch(new RegExp(`^RT-${s.clinic.code}-\\d{8}-0001$`));
 			const { lines } = await getReturn(s.pharmacist, returnId);
 
 			await receiveReturn(
@@ -145,7 +146,7 @@ describe('retur klinik ke gudang (D-56)', () => {
 			const s = await setup(tx, 'TEST-RT-SATU');
 			const otherNurse = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-RT-DUA');
 			await insertTestClinic(tx, 'TEST-RT-DUA');
-			const returnId = await sendReturn(
+			const { id: returnId } = await sendReturn(
 				s.nurse,
 				{
 					locationId: s.clinic.locationId,

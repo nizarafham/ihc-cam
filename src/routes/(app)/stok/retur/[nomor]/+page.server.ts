@@ -3,16 +3,21 @@ import { message, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { RECEIVER_ROLES, RETURN_VIEWER_ROLES } from '#lib/features/stock-return/constants.ts';
 import { receiveReturnSchema } from '#lib/features/stock-return/schema.ts';
-import { getReturn, receiveReturn } from '#lib/features/stock-return/service.server.ts';
+import {
+	findReturnId,
+	getReturn,
+	receiveReturn
+} from '#lib/features/stock-return/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
 import { withHttpErrors } from '#lib/server/errors.ts';
 import { formFailure } from '#lib/server/form-failure.ts';
-import { idParam } from '#lib/server/params.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const actor = requireRole(locals, RETURN_VIEWER_ROLES);
-	const detail = await withHttpErrors(() => getReturn(actor, idParam(params.id)));
+	const detail = await withHttpErrors(async () =>
+		getReturn(actor, await findReturnId(params.nomor))
+	);
 	const receiveForm = detail.permissions.canReceive
 		? await superValidate(
 				{
@@ -31,7 +36,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 export const actions: Actions = {
 	terima: async ({ request, locals, params }) => {
 		const actor = requireRole(locals, RECEIVER_ROLES);
-		const returnId = idParam(params.id);
+		const returnId = await withHttpErrors(() => findReturnId(params.nomor));
 		const form = await superValidate(request, zod4(receiveReturnSchema));
 		if (!form.valid) return fail(400, { form });
 

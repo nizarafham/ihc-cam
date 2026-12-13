@@ -6,6 +6,7 @@ import type { Tx } from '#lib/server/db/create-db.ts';
 import { isDuplicateKeyError } from '#lib/server/db/errors.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY, ITEM_TYPE, type ItemType } from './constants.ts';
+import { photoVersion } from './photo.server.ts';
 import * as repository from './repository.server.ts';
 import type { ItemValues } from './repository.server.ts';
 import type { ItemInput, ItemUnitInput } from './schema.ts';
@@ -75,21 +76,26 @@ export async function listItems({
 	itemType: ItemType | null;
 	paging: Paging;
 }) {
-	const [items, total] = await Promise.all([
+	const [rows, total] = await Promise.all([
 		repository.listItems(db, { ...filter, ...listWindow(paging) }),
 		repository.countItems(db, filter)
 	]);
+	const items = rows.map(({ photoCreatedAt, photoUpdatedAt, ...item }) => ({
+		...item,
+		photoVersion: photoVersion({ createdAt: photoCreatedAt, updatedAt: photoUpdatedAt })
+	}));
 	return { items, total };
 }
 
 export async function getItem(itemId: number) {
-	const [item, itemUnits, hasTransactions] = await Promise.all([
+	const [item, itemUnits, hasTransactions, photo] = await Promise.all([
 		repository.findItemById(db, itemId),
 		repository.listItemUnits(db, [itemId]),
-		repository.itemHasTransactions(db, itemId)
+		repository.itemHasTransactions(db, itemId),
+		repository.findPhotoMeta(db, itemId)
 	]);
 	if (!item) throw new NotFoundError();
-	return { item, itemUnits, hasTransactions };
+	return { item, itemUnits, hasTransactions, photoVersion: photo ? photoVersion(photo) : null };
 }
 
 // Field yang tidak relevan untuk jenis item dikosongkan, string kosong disimpan sebagai NULL.

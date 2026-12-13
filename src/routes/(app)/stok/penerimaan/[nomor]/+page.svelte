@@ -17,12 +17,12 @@
 </script>
 
 <svelte:head>
-	<title>Penerimaan #{data.receipt.id} · IHC</title>
+	<title>Penerimaan {data.receipt.number} · IHC</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<PageHeader
-		title="Penerimaan #{data.receipt.id}"
+		title="Penerimaan {data.receipt.number}"
 		subtitle={data.receipt.supplierName}
 		back={{ href: resolve('/(app)/stok/penerimaan'), label: 'Penerimaan Barang' }}
 	/>

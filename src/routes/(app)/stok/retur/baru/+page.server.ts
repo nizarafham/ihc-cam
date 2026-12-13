@@ -5,6 +5,7 @@ import { SENDER_ROLES } from '#lib/features/stock-return/constants.ts';
 import { returnContextQuerySchema, stockReturnSchema } from '#lib/features/stock-return/schema.ts';
 import { getReturnContext, sendReturn } from '#lib/features/stock-return/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
+import type { CreatedDocument } from '#lib/server/document-number.ts';
 import { withHttpErrors } from '#lib/server/errors.ts';
 import { formFailure } from '#lib/server/form-failure.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -39,12 +40,12 @@ export const actions: Actions = {
 		const form = await superValidate(request, zod4(stockReturnSchema));
 		if (!form.valid) return fail(400, { form });
 
-		let returnId: number;
+		let stockReturn: CreatedDocument;
 		try {
-			returnId = await sendReturn(actor, form.data, { requestId: locals.requestId });
+			stockReturn = await sendReturn(actor, form.data, { requestId: locals.requestId });
 		} catch (cause) {
 			return formFailure(form, cause);
 		}
-		redirect(303, `/stok/retur/${returnId}`);
+		redirect(303, `/stok/retur/${stockReturn.number}`);
 	}
 };

@@ -6,13 +6,14 @@ import {
 	companyItemPrices,
 	inventoryItems,
 	inventoryLedger,
+	itemPhotos,
 	itemUnits,
 	stockRequestItems,
 	units,
 	user
 } from '#lib/server/db/schema/index.ts';
 import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
-import type { ItemType } from './constants.ts';
+import type { ItemType, PhotoContentType } from './constants.ts';
 
 // ---- Satuan
 
@@ -117,10 +118,13 @@ export async function listItems(db: DbOrTx, filter: ItemListFilter & ListWindow)
 			genericName: inventoryItems.genericName,
 			baseUnitName: units.name,
 			requiresBatch: inventoryItems.requiresBatch,
-			isActive: inventoryItems.isActive
+			isActive: inventoryItems.isActive,
+			photoCreatedAt: itemPhotos.createdAt,
+			photoUpdatedAt: itemPhotos.updatedAt
 		})
 		.from(inventoryItems)
 		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.leftJoin(itemPhotos, eq(itemPhotos.itemId, inventoryItems.id))
 		.where(itemListWhere(filter))
 		.orderBy(...sortOrder(ITEM_ORDER, filter.sort))
 		.limit(filter.limit)
@@ -296,6 +300,45 @@ export async function deactivateUnitsOfItem(db: DbOrTx, itemId: number, updatedB
 		.update(itemUnits)
 		.set({ isActive: false, updatedBy, updatedAt: new Date() })
 		.where(and(eq(itemUnits.itemId, itemId), eq(itemUnits.isActive, true)));
+}
+
+// ---- Foto (D-78)
+
+// Tanpa isi foto, supaya halaman detail tidak memuat gambarnya dua kali.
+export async function findPhotoMeta(db: DbOrTx, itemId: number) {
+	const [row] = await db
+		.select({
+			contentType: itemPhotos.contentType,
+			sizeBytes: itemPhotos.sizeBytes,
+			createdAt: itemPhotos.createdAt,
+			updatedAt: itemPhotos.updatedAt
+		})
+		.from(itemPhotos)
+		.where(eq(itemPhotos.itemId, itemId));
+	return row;
+}
+
+export async function findPhoto(db: DbOrTx, itemId: number) {
+	const [row] = await db
+		.select({ contentType: itemPhotos.contentType, content: itemPhotos.content })
+		.from(itemPhotos)
+		.where(eq(itemPhotos.itemId, itemId));
+	return row;
+}
+
+// Satu foto per item: foto baru menggantikan yang lama.
+export async function upsertPhoto(
+	db: DbOrTx,
+	values: { itemId: number; contentType: PhotoContentType; sizeBytes: number; content: Buffer },
+	actorUserId: string
+) {
+	const { contentType, sizeBytes, content } = values;
+	await db
+		.insert(itemPhotos)
+		.values({ ...values, createdBy: actorUserId })
+		.onDuplicateKeyUpdate({
+			set: { contentType, sizeBytes, content, updatedBy: actorUserId, updatedAt: new Date() }
+		});
 }
 
 // ---- Harga per perusahaan (D-72)

@@ -9,7 +9,7 @@ import {
 } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
 import { inventoryItems, itemUnits } from './catalog.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, documentNumber, foreignId, primaryId, userId } from './columns.ts';
 import { inventoryBatches, inventoryLocations } from './inventory.ts';
 
 // Permintaan stok klinik ke Farmasi CAM (D-42, D-43). Status hanya berubah lewat fungsi transisi.
@@ -17,6 +17,7 @@ export const stockRequests = mysqlTable(
 	'stock_requests',
 	{
 		id: primaryId(),
+		number: documentNumber(),
 		locationId: foreignId()
 			.notNull()
 			.references(() => inventoryLocations.id),

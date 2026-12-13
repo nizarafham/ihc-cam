@@ -6,6 +6,7 @@ import { REQUESTER_ROLES } from '#lib/features/stock-request/constants.ts';
 import { stockRequestSchema } from '#lib/features/stock-request/schema.ts';
 import { createRequest, listRequestLocations } from '#lib/features/stock-request/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
+import type { CreatedDocument } from '#lib/server/document-number.ts';
 import { formFailure } from '#lib/server/form-failure.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -29,12 +30,12 @@ export const actions: Actions = {
 		const form = await superValidate(request, zod4(stockRequestSchema));
 		if (!form.valid) return fail(400, { form });
 
-		let requestId: number;
+		let created: CreatedDocument;
 		try {
-			requestId = await createRequest(actor, form.data, { requestId: locals.requestId });
+			created = await createRequest(actor, form.data, { requestId: locals.requestId });
 		} catch (cause) {
 			return formFailure(form, cause);
 		}
-		redirect(303, `/stok/permintaan/${requestId}`);
+		redirect(303, `/stok/permintaan/${created.number}`);
 	}
 };

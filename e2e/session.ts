@@ -40,5 +40,7 @@ export async function openUser(page: Page, email: string) {
 		.getByRole('link', { name: 'Lihat' })
 		.click();
 	await expect(page).toHaveTitle(/ · Pengguna · IHC$/);
+	// Tombol yang diklik sebelum hidrasi mengirim form tanpa dialog konfirmasi.
+	await page.waitForLoadState('networkidle');
 	return new URL(page.url()).pathname;
 }

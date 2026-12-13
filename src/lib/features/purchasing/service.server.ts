@@ -3,6 +3,7 @@ import { listWindow, type ListQuery, type Paging } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import { db } from '#lib/server/db/index.ts';
 import { isDuplicateKeyError } from '#lib/server/db/errors.ts';
+import type { CreatedDocument } from '#lib/server/document-number.ts';
 import { ConflictError, NotFoundError } from '#lib/server/errors.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY } from './constants.ts';
 import { recordReceipt } from './receipt.server.ts';
@@ -107,7 +108,24 @@ export async function listReceipts({ search, range, paging }: ListQuery & { sear
 		repository.listReceipts(db, { ...filter, ...listWindow(paging) }),
 		repository.countReceipts(db, filter)
 	]);
-	return { receipts: rows, total };
+	const quantities = await repository.sumReceiptQuantities(
+		db,
+		rows.map((row) => row.id)
+	);
+	const receipts = rows.map((row) => ({
+		...row,
+		quantities: quantities
+			.filter((quantity) => quantity.receiptId === row.id)
+			.map(({ unitName, qty }) => ({ unitName, qty }))
+	}));
+	return { receipts, total };
+}
+
+// Nomor di URL diubah ke id.
+export async function findReceiptId(number: string): Promise<number> {
+	const id = await repository.findReceiptIdByNumber(db, number);
+	if (!id) throw new NotFoundError();
+	return id;
 }
 
 export async function getReceipt(receiptId: number) {
@@ -120,6 +138,6 @@ export async function getReceipt(receiptId: number) {
 }
 
 // Penerimaan selalu masuk gudang CAM dan final setelah disimpan; koreksi lewat penyesuaian stok.
-export async function createReceipt(actor: Actor, input: ReceiptInput): Promise<number> {
+export async function createReceipt(actor: Actor, input: ReceiptInput): Promise<CreatedDocument> {
 	return db.transaction((tx) => recordReceipt(tx, actor.userId, input));
 }

@@ -1,10 +1,19 @@
 // Dipisah dari service.server.ts supaya seed bisa mencatat penerimaan tanpa koneksi DB dari $app/env.
 import { resolveUnitLines } from '#lib/features/catalog/lookup.server.ts';
 import { resolveBatches } from '#lib/features/inventory/batch.server.ts';
-import { LEDGER_TXN_TYPE, REFERENCE_TYPE } from '#lib/features/inventory/constants.ts';
+import {
+	LEDGER_TXN_TYPE,
+	REFERENCE_TYPE,
+	WAREHOUSE_CODE
+} from '#lib/features/inventory/constants.ts';
 import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
+import {
+	DOCUMENT_PREFIX,
+	nextDocumentNumber,
+	type CreatedDocument
+} from '#lib/server/document-number.ts';
 import { ValidationError } from '#lib/server/errors.ts';
 import * as repository from './repository.server.ts';
 import type { ReceiptInput } from './schema.ts';
@@ -13,7 +22,7 @@ export async function recordReceipt(
 	tx: Tx,
 	actorUserId: string,
 	input: ReceiptInput
-): Promise<number> {
+): Promise<CreatedDocument> {
 	const supplier = await repository.findSupplierById(tx, input.supplierId);
 	if (!supplier || !supplier.isActive) {
 		throw new ValidationError('Pemasok tidak ditemukan atau nonaktif.');
@@ -27,11 +36,21 @@ export async function recordReceipt(
 		tx,
 		unitLines.map((line) => ({ ...line, batchNumber: '', expiresOn: line.expiresOn || null }))
 	);
+	// Penerimaan selalu di gudang farmasi CAM, jadi kodenya kode gudang (D-79).
+	const now = new Date();
+	const number = await nextDocumentNumber(
+		tx,
+		DOCUMENT_PREFIX.PURCHASE_RECEIPT,
+		WAREHOUSE_CODE,
+		now
+	);
 	const receiptId = await repository.insertReceipt(tx, {
+		number,
 		supplierId: supplier.id,
 		receivedOn: input.receivedOn,
 		note: input.note || null,
-		createdBy: actorUserId
+		createdBy: actorUserId,
+		createdAt: now
 	});
 	const lines = batchLines.map((line) => ({
 		receiptId,
@@ -57,5 +76,5 @@ export async function recordReceipt(
 			actorUserId
 		}))
 	);
-	return receiptId;
+	return { id: receiptId, number };
 }

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, like, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, like, sql, type SQL } from 'drizzle-orm';
 import type { DateRange, ListWindow } from '#lib/list-query.ts';
 import { alias } from 'drizzle-orm/mysql-core';
 import type { DbOrTx } from '#lib/server/db/create-db.ts';
@@ -15,6 +15,8 @@ import {
 	user
 } from '#lib/server/db/schema/index.ts';
 import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
+
+const baseUnits = alias(units, 'base_units');
 
 // ---- Pemasok
 
@@ -100,10 +102,12 @@ export async function setSupplierActive(
 // ---- Penerimaan
 
 export type ReceiptValues = {
+	number: string;
 	supplierId: number;
 	receivedOn: string;
 	note: string | null;
 	createdBy: string;
+	createdAt: Date;
 };
 
 export type ReceiptLineValues = {
@@ -152,18 +156,33 @@ export async function listReceipts(db: DbOrTx, filter: ReceiptFilter & ListWindo
 	return db
 		.select({
 			id: purchaseReceipts.id,
+			number: purchaseReceipts.number,
 			receivedOn: purchaseReceipts.receivedOn,
-			supplierName: suppliers.name,
-			lineCount: count(purchaseReceiptLines.id)
+			supplierName: suppliers.name
 		})
 		.from(purchaseReceipts)
 		.innerJoin(suppliers, eq(suppliers.id, purchaseReceipts.supplierId))
-		.leftJoin(purchaseReceiptLines, eq(purchaseReceiptLines.receiptId, purchaseReceipts.id))
 		.where(receiptCondition(filter))
-		.groupBy(purchaseReceipts.id, suppliers.name)
 		.orderBy(...sortOrder(RECEIPT_ORDER, filter.sort))
 		.limit(filter.limit)
 		.offset(filter.offset);
+}
+
+// Dijumlah per satuan dasar, karena item yang berbeda bisa punya satuan dasar berbeda.
+export async function sumReceiptQuantities(db: DbOrTx, receiptIds: number[]) {
+	if (receiptIds.length === 0) return [];
+	return db
+		.select({
+			receiptId: purchaseReceiptLines.receiptId,
+			unitName: baseUnits.name,
+			qty: sql<number>`sum(${purchaseReceiptLines.qtyBase})`.mapWith(Number)
+		})
+		.from(purchaseReceiptLines)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, purchaseReceiptLines.itemId))
+		.innerJoin(baseUnits, eq(baseUnits.id, inventoryItems.baseUnitId))
+		.where(inArray(purchaseReceiptLines.receiptId, receiptIds))
+		.groupBy(purchaseReceiptLines.receiptId, baseUnits.id, baseUnits.name)
+		.orderBy(asc(baseUnits.name));
 }
 
 export async function countReceipts(db: DbOrTx, filter: ReceiptFilter) {
@@ -184,10 +203,19 @@ export async function hasReceiptFromSupplier(db: DbOrTx, supplierId: number) {
 	return row !== undefined;
 }
 
+export async function findReceiptIdByNumber(db: DbOrTx, number: string) {
+	const [row] = await db
+		.select({ id: purchaseReceipts.id })
+		.from(purchaseReceipts)
+		.where(eq(purchaseReceipts.number, number));
+	return row?.id;
+}
+
 export async function findReceiptById(db: DbOrTx, receiptId: number) {
 	const [row] = await db
 		.select({
 			id: purchaseReceipts.id,
+			number: purchaseReceipts.number,
 			receivedOn: purchaseReceipts.receivedOn,
 			note: purchaseReceipts.note,
 			createdAt: purchaseReceipts.createdAt,
@@ -200,8 +228,6 @@ export async function findReceiptById(db: DbOrTx, receiptId: number) {
 		.where(eq(purchaseReceipts.id, receiptId));
 	return row;
 }
-
-const baseUnits = alias(units, 'base_units');
 
 export async function listReceiptLines(db: DbOrTx, receiptId: number) {
 	return db

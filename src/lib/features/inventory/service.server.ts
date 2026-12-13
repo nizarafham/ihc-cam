@@ -13,7 +13,13 @@ import type { Tx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
 import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { resolveBatch } from './batch.server.ts';
-import { AUDIT_ACTION, AUDIT_ENTITY, LOCATION_KIND, NO_BATCH } from './constants.ts';
+import {
+	AUDIT_ACTION,
+	AUDIT_ENTITY,
+	LOCATION_KIND,
+	NO_BATCH,
+	WAREHOUSE_NAME
+} from './constants.ts';
 import { isExpired } from './fefo.ts';
 import { postLedger } from './ledger.server.ts';
 import { canAccessLocation, findAccessibleLocation, locationName } from './location.server.ts';
@@ -147,16 +153,30 @@ export async function countClinicLowStock(actor: Actor): Promise<number> {
 
 // ---- Stok minimum per item per lokasi (D-54)
 
-export async function getItemMinimums(actor: Actor, itemId: number) {
-	const [locations, minimums] = await Promise.all([
-		listLocations(actor),
-		repository.listMinimumsForItem(db, itemId)
+// Gudang hanya untuk role global, sama seperti canAccessLocation (D-44).
+export async function listItemMinimumPage(
+	actor: Actor,
+	itemId: number,
+	{ search, paging }: { search: string; paging: Paging }
+) {
+	const scope = companyFilterOf(actor.grants);
+	const filter = {
+		itemId,
+		includeWarehouse:
+			scope.all && WAREHOUSE_NAME.toLowerCase().includes(search.trim().toLowerCase()),
+		companyIds: scope.all ? null : scope.companyIds,
+		search
+	};
+	const [rows, total] = await Promise.all([
+		repository.listMinimumLocationPage(db, { ...filter, ...listWindow(paging) }),
+		repository.countMinimumLocations(db, filter)
 	]);
-	const byLocation = new Map(minimums.map((row) => [row.locationId, row.minQty]));
-	return locations.map((location) => ({
-		...location,
-		minQty: byLocation.get(location.id) ?? null
+	const minimums = rows.map((row) => ({
+		id: row.id,
+		name: locationName(row),
+		minQty: row.minQty
 	}));
+	return { minimums, total };
 }
 
 export async function setStockMinimum(

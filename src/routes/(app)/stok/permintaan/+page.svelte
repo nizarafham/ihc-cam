@@ -69,10 +69,10 @@
 			</Table.Header>
 			<Table.Body>
 				{#each data.requests as request, index (request.id)}
-					{@const params = { id: String(request.id) }}
+					{@const params = { nomor: request.number }}
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
-						<Table.Cell class="font-medium">#{request.id}</Table.Cell>
+						<Table.Cell class="font-mono text-sm">{request.number}</Table.Cell>
 						<Table.Cell>{request.clinicName}</Table.Cell>
 						<Table.Cell>
 							<p>{formatDateTime(request.requestedAt)}</p>
@@ -82,10 +82,10 @@
 						<Table.Cell><RequestStatusBadge status={request.status} /></Table.Cell>
 						<Table.Cell>
 							<div class="flex justify-center gap-2">
-								<ViewButton href={resolve('/(app)/stok/permintaan/[id]', params)} />
+								<ViewButton href={resolve('/(app)/stok/permintaan/[nomor]', params)} />
 								{#if SHIPPED_STATUSES.includes(request.status as StockRequestStatus)}
 									<Button
-										href={resolve('/(app)/stok/permintaan/[id]/surat-jalan', params)}
+										href={resolve('/(app)/stok/permintaan/[nomor]/surat-jalan', params)}
 										variant="secondary"
 										size="sm"
 									>

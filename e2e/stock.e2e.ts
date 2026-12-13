@@ -47,7 +47,9 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await pharmacist.getByRole('option', { name: /^box/ }).click();
 	await pharmacist.getByRole('button', { name: 'Simpan penerimaan' }).click();
 	await confirm(pharmacist, 'Simpan penerimaan');
-	await expect(pharmacist.getByRole('heading', { name: /^Penerimaan #\d+/ })).toBeVisible();
+	await expect(
+		pharmacist.getByRole('heading', { name: /^Penerimaan PN-CAM-\d{8}-\d{4,}$/ })
+	).toBeVisible();
 	receiptPath = new URL(pharmacist.url()).pathname;
 	expect(await readStock(pharmacist, ITEM.code)).toBe(warehouseBefore + 20);
 
@@ -56,7 +58,9 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await nurse.getByLabel('Jumlah', { exact: true }).fill('15');
 	await nurse.getByRole('button', { name: 'Ajukan permintaan' }).click();
 	await confirm(nurse, 'Ajukan');
-	await expect(nurse.getByRole('heading', { name: /^Permintaan #\d+/ })).toBeVisible();
+	await expect(
+		nurse.getByRole('heading', { name: /^Permintaan PS-CMP001-\d{8}-\d{4,} / })
+	).toBeVisible();
 	requestPath = new URL(nurse.url()).pathname;
 
 	// Disetujui sebagian tanpa alasan ditolak dan status tetap Diajukan.
@@ -101,7 +105,9 @@ test('Purchasing melihat penerimaan dan surat jalan tanpa tombol aksi (D-49, D-5
 	await expect(page.getByRole('heading', { name: 'Penerimaan barang' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Catat penerimaan' })).toHaveCount(0);
 	await page.goto(receiptPath);
-	await expect(page.getByRole('heading', { name: /^Penerimaan #\d+/ })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: /^Penerimaan PN-CAM-\d{8}-\d{4,}$/ })
+	).toBeVisible();
 
 	await page.goto('/stok/permintaan');
 	await expect(page.getByRole('link', { name: 'Buat permintaan' })).toHaveCount(0);
@@ -173,4 +179,102 @@ test('Farmasi CAM mengatur harga per perusahaan tanpa mengubah harga perusahaan 
 	await page.waitForLoadState('networkidle');
 	await expect(dua.getByLabel('Harga PT CONTOH DUA')).toHaveValue(price);
 	await expect(satu.getByLabel('Harga PT CONTOH SATU')).toHaveValue(satuBefore);
+});
+
+test('tabel harga per perusahaan bisa dicari tanpa mengubah tabel stok minimum', async ({
+	page
+}) => {
+	await login(page, PHARMACIST);
+	await page.goto('/obat?cari=BHP-002');
+	await page
+		.getByRole('row')
+		.filter({ hasText: 'BHP-002' })
+		.getByRole('link', { name: 'Lihat' })
+		.click();
+	await page.waitForLoadState('networkidle');
+
+	await page.getByRole('button', { name: 'Filter perusahaan' }).click();
+	await page.getByLabel('Nama perusahaan atau klinik').fill('DUA');
+	await page.getByRole('button', { name: 'Terapkan' }).click();
+
+	await expect(page).toHaveURL(/harga\.cari=DUA/);
+	await expect(page.getByLabel('Harga PT CONTOH DUA')).toBeVisible();
+	await expect(page.getByLabel('Harga PT CONTOH SATU')).toHaveCount(0);
+	await expect(page.getByLabel('Stok minimum Gudang Farmasi CAM')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Filter perusahaan, 1 aktif' })).toBeVisible();
+});
+
+test('ikon di samping Batch menjelaskan artinya saat disorot', async ({ page }) => {
+	await login(page, PHARMACIST);
+	await open(page, '/obat');
+
+	await page.getByRole('button', { name: 'Penjelasan batch' }).hover();
+	await expect(page.getByText(/^Ya: stok dipisah per tanggal kedaluwarsa/)).toBeVisible();
+});
+
+// Titik acak hampir tidak bisa dikompres PNG, jadi file aslinya pasti jauh di atas 200 KB.
+async function noisyPng(page: Page): Promise<Buffer> {
+	const base64 = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = 1600;
+		canvas.height = 1200;
+		const context = canvas.getContext('2d');
+		if (!context) throw new Error('Canvas tidak tersedia');
+		const image = context.createImageData(canvas.width, canvas.height);
+		image.data.forEach((_, index) => {
+			image.data[index] = index % 4 === 3 ? 255 : Math.floor(Math.random() * 256);
+		});
+		context.putImageData(image, 0, 0);
+		return canvas.toDataURL('image/png').split(',')[1] ?? '';
+	});
+	return Buffer.from(base64, 'base64');
+}
+
+test('foto obat/BHP dikompres sampai maksimal 200 KB dan tampil di daftar (D-78)', async ({
+	page
+}) => {
+	await login(page, PHARMACIST);
+	const code = `FOTO-${Date.now() % 1_000_000}`;
+	const name = `Obat foto ${code}`;
+	await open(page, '/obat/baru');
+	await page.getByLabel('Kode').fill(code);
+	await page.getByLabel('Nama', { exact: true }).fill(name);
+	await page.getByLabel('Satuan dasar').click();
+	await page.getByRole('option').first().click();
+	await page.getByRole('button', { name: 'Simpan' }).click();
+	await confirm(page, 'Tambah item');
+	await expect(page.getByRole('heading', { name })).toBeVisible();
+	await page.waitForLoadState('networkidle');
+
+	const original = await noisyPng(page);
+	expect(original.length).toBeGreaterThan(200 * 1024);
+	await page.getByRole('button', { name: 'Unggah foto' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog
+		.getByLabel('Foto')
+		.setInputFiles({ name: 'kemasan.png', mimeType: 'image/png', buffer: original });
+	const compressed = dialog.getByText(/^Setelah dikompres: \d+ KB$/);
+	await expect(compressed).toBeVisible();
+	expect(Number((await compressed.innerText()).replace(/\D/g, ''))).toBeLessThanOrEqual(200);
+	await dialog.getByRole('button', { name: 'Simpan' }).click();
+	await confirm(page, 'Simpan');
+	// Toast "Item ditambahkan." bisa masih tampil, jadi dicari toast fotonya saja.
+	await expect(notice(page, 'success').filter({ hasText: 'Foto disimpan.' })).toBeVisible();
+
+	const photo = page.getByRole('img', { name: `Foto ${name}` });
+	await expect
+		.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+		.toBeGreaterThan(0);
+	const src = await photo.getAttribute('src');
+	const stored = await page.request.get(new URL(src ?? '', page.url()).href);
+	expect(stored.headers()['content-type']).toBe('image/jpeg');
+	expect((await stored.body()).length).toBeLessThanOrEqual(200 * 1024);
+
+	await page.goto(`/obat?cari=${code}`);
+	await expect(
+		page
+			.getByRole('row')
+			.filter({ hasText: code })
+			.getByRole('img', { name: `Foto ${name}` })
+	).toBeVisible();
 });

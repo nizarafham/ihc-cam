@@ -1,7 +1,7 @@
 import { boolean, date, index, int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
 import { inventoryItems, itemUnits } from './catalog.ts';
-import { createdAt, foreignId, primaryId, updatedAt, userId } from './columns.ts';
+import { createdAt, documentNumber, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 import { inventoryBatches } from './inventory.ts';
 
 export const suppliers = mysqlTable(
@@ -30,6 +30,7 @@ export const purchaseReceipts = mysqlTable(
 	'purchase_receipts',
 	{
 		id: primaryId(),
+		number: documentNumber(),
 		supplierId: foreignId()
 			.notNull()
 			.references(() => suppliers.id),

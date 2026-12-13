@@ -73,6 +73,7 @@ src/
       auth.ts                    # konfigurasi Better Auth
       authz.ts                   # requireRole, requireScope
       audit.ts
+      document-number.ts         # nomor dokumen per perusahaan per hari (D-79)
       errors.ts
     format.ts                    # tanggal, angka, rupiah
 drizzle/                         # migrasi hasil drizzle-kit
@@ -87,7 +88,7 @@ Nama folder di `routes/` adalah URL yang dilihat user, jadi memakai bahasa Indon
 - `+page.server.ts`: `load` dan form actions. Hanya parse input, cek akses, panggil service.
 - Login dicek di `hooks.server.ts`. Role dan scope dicek di setiap `load`, setiap action, dan setiap `+server.ts`. Jangan mengandalkan `+layout.server.ts` untuk proteksi, karena form action tidak melewati layout load.
 - Kode yang menyentuh DB, secret, atau medicalcitra hanya di `*.server.ts` atau `lib/server/`.
-- Semua mutasi lewat form action + superforms. Endpoint `+server.ts` hanya untuk kebutuhan JSON yang tidak bisa lewat form.
+- Semua mutasi lewat form action + superforms. Endpoint `+server.ts` hanya untuk kebutuhan JSON atau isi file (foto obat, D-78) yang tidak bisa lewat form.
 - Query yang tidak saling bergantung dalam satu `load` dijalankan dengan `Promise.all`.
  
 ## Database (MySQL + Drizzle)
@@ -98,11 +99,13 @@ Penamaan dan tipe:
 - ID dari medicalcitra (`patient_id`, `company_id`) disimpan sebagai `varchar(64)` tanpa foreign key.
 - Waktu: `datetime(3)` dalam UTC. Koneksi `mysql2` memakai `timezone: 'Z'`. Konversi ke Asia/Jakarta hanya saat ditampilkan.
 - Tanggal kalender tanpa jam (kedaluwarsa, tanggal faktur): `date` dalam mode string `YYYY-MM-DD`, supaya tidak bergeser zona waktu.
+- Foto: `mediumblob` di tabelnya sendiri, maksimal 200 KB setelah dikompres di browser (D-78). Daftar tidak memilih kolom isinya.
 - Uang: `decimal(15,2)`. Tidak pernah `float` atau `double`. Perhitungan di SQL atau di `lib/money.ts` dalam integer sen.
 - Jumlah stok: `int` dalam satuan dasar item (D-47).
 - Status: `varchar(32)` dengan nilai dari `constants.ts`.
 - Master tidak dihapus. Pakai `is_active`.
 - Baris yang dibuat lewat aplikasi menyimpan `created_at` dan `created_by`. Tabel yang bisa diedit punya `updated_at` dan `updated_by`. Tidak ada `deleted_at`; pakai `is_active` atau kolom batal (D-77).
+- Dokumen yang dilihat orang (kunjungan, surat, permintaan stok, retur, penerimaan) punya kolom `number` unik, misalnya `KJ-CMP001-20261213-0007`. Nomor dibuat lewat `lib/server/document-number.ts` di transaksi yang sama dengan dokumennya. URL, judul, dan cetakan memakai nomor ini, bukan id (D-79).
  
 Query:
 - Pakai query builder SQL-like (`select`, `innerJoin`, `leftJoin`). Jangan pakai Relational Queries, karena API-nya berubah di Drizzle v1.
@@ -135,7 +138,7 @@ Transaksi:
 - Warna, jarak, dan radius dari token tema. Tanpa kode hex, nilai arbitrer Tailwind, atau inline style.
 - Setiap halaman data punya state loading, kosong, dan error.
 - Setiap tabel punya kolom `No.` dan, jika ada aksi, kolom `Aksi` berisi tombol ikon + teks. Nama dan nomor bukan link. Isi tabel rata tengah (`layout.css`).
-- Tabel daftar memakai `ListTable`: jumlah baris di kiri atas, nomor halaman di kanan bawah, dan tabel lebar menggulung di dalam tabelnya. Form tambah dan edit milik halaman daftar tampil lewat `FormDialog`.
+- Tabel daftar memakai `ListTable`: jumlah baris di kiri atas, nomor halaman di kanan bawah, dan tabel lebar menggulung di dalam tabelnya. Form tambah dan edit milik halaman daftar tampil lewat `FormDialog`. Halaman dengan lebih dari satu tabel daftar memberi awalan parameter URL per tabel lewat `listParam` (misalnya `harga.cari`).
 - Setiap aksi yang mengubah data dikonfirmasi, dan hasilnya tampil sebagai toast di kanan atas: form lewat `actionForm`, tombol lewat `ActionButton` atau `ReasonDialog`.
 - Warna status lewat `StatusBadge`, warna tombol lewat `tone`. Keduanya dari token tema.
 - Judul halaman lewat `PageHeader`, tanpa kalimat penjelasan. Filter halaman lewat `FilterMenu` di kanan judul, filter tanggal lewat `DateHead` di kepala kolom.

@@ -71,6 +71,20 @@
       "when": 1797164549619,
       "tag": "0009_kolom_pelaku",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797172972514,
+      "tag": "0010_foto_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797178233639,
+      "tag": "0011_nomor_dokumen",
+      "breakpoints": true
     }
   ]
 }

@@ -23,7 +23,12 @@ import {
 	nursingAssessments,
 	patients
 } from '#lib/server/db/schema/index.ts';
-import { insertTestActor, insertTestClinic, TEST_LIST } from '#lib/server/db/test/fixtures.ts';
+import {
+	insertTestActor,
+	insertTestClinic,
+	TEST_LIST,
+	testDocumentNumber
+} from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { saveAssessment } from './assessment.server.ts';
@@ -33,6 +38,7 @@ import { cancelFollowUp, listOpenFollowUps } from './follow-up.server.ts';
 import { addAddendum, addProgressNote } from './note.server.ts';
 import { assessmentSchema, soapSchema } from './schema.ts';
 import {
+	findEncounterId,
 	getEncounter,
 	listPatientVisits,
 	listQueue,
@@ -83,11 +89,15 @@ const SOAP = soapSchema.parse({
 const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Boleh kembali bekerja', dueOn: '' };
 
 async function setup(tx: Tx, companyId = 'CMP-ENC', patient: Record<string, unknown> = {}) {
-	await insertTestClinic(tx, companyId);
+	const clinic = await insertTestClinic(tx, companyId);
 	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
 	const doctor = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
-	const encounterId = await registerAndStartVisit(nurse, patientInput(companyId, patient), context);
-	return { companyId, nurse, doctor, encounterId };
+	const { id: encounterId, number } = await registerAndStartVisit(
+		nurse,
+		patientInput(companyId, patient),
+		context
+	);
+	return { companyId, clinicCode: clinic.code, nurse, doctor, encounterId, number };
 }
 
 function move(actor: Actor, encounterId: number, to: Parameters<typeof moveEncounter>[2]['to']) {
@@ -105,6 +115,25 @@ async function examine(s: Awaited<ReturnType<typeof setup>>) {
 async function detail(actor: Actor, encounterId: number) {
 	return getEncounter(actor, encounterId, context);
 }
+
+describe('nomor kunjungan (D-79)', () => {
+	it('memakai kode klinik dan tanggal Jakarta, berurutan per klinik per hari', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const today = todayInJakarta().replaceAll('-', '');
+			expect(s.number).toBe(`KJ-${s.clinicCode}-${today}-0001`);
+
+			const second = await registerAndStartVisit(
+				s.nurse,
+				patientInput(s.companyId, { employeeNumber: 'EMP-NOMOR', name: 'PASIEN NOMOR' }),
+				context
+			);
+			expect(second.number).toBe(`KJ-${s.clinicCode}-${today}-0002`);
+			expect(await findEncounterId(second.number)).toBe(second.id);
+			await expect(findEncounterId('KJ-TIDAK-ADA')).rejects.toThrow(NotFoundError);
+		});
+	});
+});
 
 describe('kunjungan tanpa dokter (D-67)', () => {
 	it('perawat mendaftarkan, mengisi asesmen, lalu menyelesaikan dengan waktu mulai dan selesai', async () => {
@@ -135,10 +164,10 @@ describe('kunjungan tanpa dokter (D-67)', () => {
 			const s = await setup(tx);
 			const { encounter } = await detail(s.nurse, s.encounterId);
 			const start = () => startVisit(s.nurse, { patientId: encounter.patientId }, context);
-			await expect(start()).rejects.toThrow(/masih punya kunjungan/);
+			await expect(start()).rejects.toThrow(`masih punya kunjungan yang berjalan (${s.number})`);
 
 			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
-			expect(await start()).toBeGreaterThan(s.encounterId);
+			expect((await start()).id).toBeGreaterThan(s.encounterId);
 		});
 	});
 
@@ -368,9 +397,12 @@ describe('kontrol ulang (D-62)', () => {
 			expect(found?.followUp?.id).toBe(followUp.id);
 
 			const input = { patientId: followUp.patientId, followUpId: followUp.id };
-			const visitId = await startVisit(s.nurse, input, context);
-			const visit = await detail(s.nurse, visitId);
-			expect(visit.controlOf?.encounterId).toBe(s.encounterId);
+			const { id: visitId } = await startVisit(s.nurse, input, context);
+			const [visit, source] = await Promise.all([
+				detail(s.nurse, visitId),
+				detail(s.nurse, s.encounterId)
+			]);
+			expect(visit.controlOf?.encounterNumber).toBe(source.encounter.number);
 			expect((await listOpenFollowUps(s.nurse, TEST_LIST)).total).toBe(0);
 
 			await finishEncounter(s.nurse, visitId, FINISH, context);
@@ -383,7 +415,7 @@ describe('kontrol ulang (D-62)', () => {
 			const s = await setup(tx);
 			const followUp = await finishWithControl(s);
 			const otherInput = patientInput(s.companyId, { employeeNumber: 'EMP-T2', name: 'LAIN' });
-			const otherId = await registerAndStartVisit(s.nurse, otherInput, context);
+			const { id: otherId } = await registerAndStartVisit(s.nurse, otherInput, context);
 			await finishEncounter(s.nurse, otherId, FINISH, context);
 			const { encounter } = await detail(s.nurse, otherId);
 			await expect(
@@ -439,7 +471,7 @@ describe('data pasien (D-59)', () => {
 				registerAndStartVisit(s.nurse, patientInput(s.companyId, twin), context)
 			).rejects.toMatchObject({ canConfirm: true });
 			const confirmed = patientInput(s.companyId, { ...twin, confirmDuplicate: true });
-			expect(await registerAndStartVisit(s.nurse, confirmed, context)).toBeGreaterThan(0);
+			expect((await registerAndStartVisit(s.nurse, confirmed, context)).id).toBeGreaterThan(0);
 		});
 	});
 
@@ -509,7 +541,7 @@ describe('pasien pindah perusahaan (D-70)', () => {
 				others: [{ id: s.patientId, name: 'PASIEN TEST', companyName: 'PT CMP-ENC' }]
 			});
 
-			const newId = await transferAndStartVisit(s.newNurse, s.patientId, moved(), context);
+			const { id: newId } = await transferAndStartVisit(s.newNurse, s.patientId, moved(), context);
 			expect((await listPatientVisits(s.newNurse, s.patientId, TEST_LIST)).total).toBe(2);
 			const old = await detail(s.newNurse, s.encounterId);
 			expect(old.encounter.employeeNumber).toBe('EMP-T1');
@@ -615,6 +647,7 @@ describe('daftar kunjungan', () => {
 		const { encounter } = await detail(s.nurse, s.encounterId);
 		await tx.insert(ihcEncounters).values(
 			Array.from({ length: total }, () => ({
+				number: testDocumentNumber(),
 				patientId: encounter.patientId,
 				clinicId: encounter.clinicId,
 				companyId: s.companyId,
@@ -630,7 +663,7 @@ describe('daftar kunjungan', () => {
 			const s = await setup(tx);
 			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
 			const urgent = patientInput(s.companyId, { employeeNumber: 'EMP-T2', name: 'GAWAT' });
-			const urgentId = await registerAndStartVisit(s.nurse, urgent, context);
+			const { id: urgentId } = await registerAndStartVisit(s.nurse, urgent, context);
 			await saveAssessment(s.nurse, urgentId, { ...ASSESSMENT, triage: 'RED' }, context);
 			const { encounters } = await listQueue(s.nurse, TEST_LIST);
 			expect(encounters.map((row) => row.id)).toEqual([urgentId, s.encounterId]);
@@ -698,6 +731,7 @@ describe('daftar kunjungan', () => {
 					.insert(ihcEncounters)
 					.values(
 						Array.from({ length: total }, () => ({
+							number: testDocumentNumber(),
 							patientId: encounter.patientId,
 							clinicId: encounter.clinicId,
 							companyId: s.companyId,

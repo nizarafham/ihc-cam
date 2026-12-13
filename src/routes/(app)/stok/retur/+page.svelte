@@ -68,7 +68,7 @@
 				{#each data.returns as stockReturn, index (stockReturn.id)}
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
-						<Table.Cell class="font-medium">#{stockReturn.id}</Table.Cell>
+						<Table.Cell class="font-mono text-sm">{stockReturn.number}</Table.Cell>
 						<Table.Cell>{stockReturn.clinicName}</Table.Cell>
 						<Table.Cell>
 							<p>{formatDateTime(stockReturn.sentAt)}</p>
@@ -80,7 +80,7 @@
 						</Table.Cell>
 						<Table.Cell>
 							<ViewButton
-								href={resolve('/(app)/stok/retur/[id]', { id: String(stockReturn.id) })}
+								href={resolve('/(app)/stok/retur/[nomor]', { nomor: stockReturn.number })}
 							/>
 						</Table.Cell>
 					</Table.Row>

@@ -11,6 +11,7 @@ import { allocateFefo, isExpired, type Allocation } from '#lib/features/inventor
 import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import {
 	findAccessibleLocation,
+	locationCode,
 	requireWarehouseId
 } from '#lib/features/inventory/location.server.ts';
 import { listLocations } from '#lib/features/inventory/service.server.ts';
@@ -22,6 +23,11 @@ import { listWindow, type ListQuery } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
+import {
+	DOCUMENT_PREFIX,
+	nextDocumentNumber,
+	type CreatedDocument
+} from '#lib/server/document-number.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import {
 	AUDIT_ACTION,
@@ -143,6 +149,13 @@ export async function listRequests(
 	return { requests, total };
 }
 
+// Nomor di URL diubah ke id. Hak lihat tetap dicek getRequest.
+export async function findRequestId(number: string): Promise<number> {
+	const id = await repository.findRequestIdByNumber(db, number);
+	if (!id) throw new NotFoundError();
+	return id;
+}
+
 export async function getRequest(actor: Actor, requestId: number) {
 	const request = await requireVisibleRequest(actor, requestId);
 	const [items, shipments] = await Promise.all([
@@ -213,7 +226,7 @@ export async function createRequest(
 	actor: Actor,
 	input: StockRequestInput,
 	context: RequestContext
-): Promise<number> {
+): Promise<CreatedDocument> {
 	return db.transaction(async (tx) => {
 		const location = await findAccessibleLocation(tx, actor.grants, input.locationId);
 		if (location.kind !== LOCATION_KIND.CLINIC || !location.companyId) {
@@ -223,11 +236,20 @@ export async function createRequest(
 		if (new Set(lines.map((line) => line.item.id)).size !== lines.length) {
 			throw new ValidationError('Setiap item cukup muncul sekali dalam satu permintaan.');
 		}
+		const now = new Date();
+		const number = await nextDocumentNumber(
+			tx,
+			DOCUMENT_PREFIX.STOCK_REQUEST,
+			locationCode(location),
+			now
+		);
 		const requestId = await repository.insertRequest(tx, {
+			number,
 			locationId: location.id,
 			status: STOCK_REQUEST_STATUS.SUBMITTED,
 			note: input.note || null,
-			requestedBy: actor.userId
+			requestedBy: actor.userId,
+			requestedAt: now
 		});
 		await repository.insertRequestItems(
 			tx,
@@ -246,9 +268,9 @@ export async function createRequest(
 			context,
 			{ id: requestId, companyId: location.companyId },
 			AUDIT_ACTION.SUBMITTED,
-			{ itemCount: lines.length }
+			{ number, itemCount: lines.length }
 		);
-		return requestId;
+		return { id: requestId, number };
 	});
 }
 

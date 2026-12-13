@@ -4,7 +4,11 @@ import { addDays, todayInJakarta } from '#lib/dates.ts';
 import { ROLE } from '#lib/features/account/constants.ts';
 import { patientSchema } from '#lib/features/patient/schema.ts';
 import { followUpRecords, ihcEncounters } from '#lib/server/db/schema/index.ts';
-import { insertTestActor, insertTestClinic } from '#lib/server/db/test/fixtures.ts';
+import {
+	insertTestActor,
+	insertTestClinic,
+	testDocumentNumber
+} from '#lib/server/db/test/fixtures.ts';
 import { withRollback } from '#lib/server/db/test/test-db.ts';
 import { ENCOUNTER_STATUS, FOLLOW_UP_STATUS } from './constants.ts';
 import { countClinicWork } from './dashboard.server.ts';
@@ -42,6 +46,7 @@ describe('beranda klinik (D-76)', () => {
 			if (!first) throw new Error('Kunjungan tidak terbentuk');
 
 			const visit = (companyId: string, status: string, atClinic: number) => ({
+				number: testDocumentNumber(),
 				patientId: first.patientId,
 				clinicId: atClinic,
 				companyId,

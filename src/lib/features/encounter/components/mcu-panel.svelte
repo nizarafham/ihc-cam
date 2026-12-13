@@ -13,7 +13,7 @@
 		summaries: Promise<McuSummary[]>;
 		changes: {
 			id: number;
-			encounterId: number;
+			encounterNumber: string;
 			statusBefore: string;
 			statusAfter: string;
 			reason: string;
@@ -99,7 +99,7 @@
 						</p>
 						<p>{change.reason}</p>
 						<p class="text-xs text-muted-foreground">
-							{change.deciderName}, {formatDateTime(change.decidedAt)} (kunjungan #{change.encounterId})
+							{change.deciderName}, {formatDateTime(change.decidedAt)} (kunjungan {change.encounterNumber})
 						</p>
 					</li>
 				{/each}

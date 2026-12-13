@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { LIST_PARAM, PAGE_SIZES, type Paging } from '#lib/list-query.ts';
+	import { LIST_PARAM, listParam, PAGE_SIZES, type Paging } from '#lib/list-query.ts';
 	import KeepParams from './keep-params.svelte';
 
 	// Pilihan jumlah baris per halaman.
-	let { paging }: { paging: Paging } = $props();
+	let { paging, prefix }: { paging: Paging; prefix?: string } = $props();
+
+	const pageParam = $derived(listParam(LIST_PARAM.PAGE, prefix));
+	const pageSizeParam = $derived(listParam(LIST_PARAM.PAGE_SIZE, prefix));
 
 	let form = $state<HTMLFormElement>();
 	let pageSize = $derived(String(paging.pageSize));
@@ -24,8 +27,8 @@
 	data-sveltekit-noscroll
 	data-sveltekit-keepfocus
 >
-	<KeepParams except={[LIST_PARAM.PAGE, LIST_PARAM.PAGE_SIZE]} />
-	<input type="hidden" name={LIST_PARAM.PAGE_SIZE} value={pageSize} />
+	<KeepParams except={[pageParam, pageSizeParam]} />
+	<input type="hidden" name={pageSizeParam} value={pageSize} />
 	<span class="text-sm text-muted-foreground">Tampilkan</span>
 	<Select.Root type="single" value={pageSize} onValueChange={changePageSize}>
 		<Select.Trigger size="sm" aria-label="Baris per halaman">{pageSize}</Select.Trigger>

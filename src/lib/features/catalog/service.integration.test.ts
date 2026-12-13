@@ -8,7 +8,12 @@ import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { companyItemPrices, inventoryItems, itemUnits } from '#lib/server/db/schema/index.ts';
+import {
+	companyItemPrices,
+	inventoryItems,
+	itemPhotos,
+	itemUnits
+} from '#lib/server/db/schema/index.ts';
 import {
 	insertTestClinic,
 	insertTestItem,
@@ -18,9 +23,10 @@ import {
 } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
-import { ITEM_TYPE, type ItemType } from './constants.ts';
+import { ITEM_TYPE, MAX_PHOTO_BYTES, PHOTO_CONTENT_TYPE, type ItemType } from './constants.ts';
 import type { ItemInput } from './schema.ts';
-import { findCompanyPrices, listItemPrices, setItemPrice } from './price.server.ts';
+import { getItemPhoto, setItemPhoto } from './photo.server.ts';
+import { findCompanyPrices, listItemPricePage, setItemPrice } from './price.server.ts';
 import {
 	addItemUnit,
 	createItem,
@@ -192,6 +198,55 @@ describe('kolom pelaku (D-77)', () => {
 	});
 });
 
+describe('foto item (D-78)', () => {
+	const jpeg = (size: number) => {
+		const bytes = new Uint8Array(size);
+		bytes.set([0xff, 0xd8, 0xff, 0xe0]);
+		return new Blob([bytes]);
+	};
+
+	it('menyimpan foto, lalu foto baru menggantikannya dengan pelaku tercatat', async () => {
+		await withRollback(async (tx) => {
+			const [creator, editor] = await Promise.all([pharmacist(tx), pharmacist(tx)]);
+			const { itemId } = await insertTestItem(tx);
+			expect((await getItem(itemId)).photoVersion).toBeNull();
+
+			await setItemPhoto(creator, itemId, jpeg(1000), context);
+			await setItemPhoto(editor, itemId, jpeg(2000), context);
+
+			const rows = await tx
+				.select({
+					sizeBytes: itemPhotos.sizeBytes,
+					createdBy: itemPhotos.createdBy,
+					updatedBy: itemPhotos.updatedBy
+				})
+				.from(itemPhotos)
+				.where(eq(itemPhotos.itemId, itemId));
+			expect(rows).toEqual([
+				{ sizeBytes: 2000, createdBy: creator.userId, updatedBy: editor.userId }
+			]);
+			const photo = await getItemPhoto(itemId);
+			expect(photo.contentType).toBe(PHOTO_CONTENT_TYPE.JPEG);
+			expect(photo.content).toHaveLength(2000);
+			expect(typeof (await getItem(itemId)).photoVersion).toBe('number');
+		});
+	});
+
+	it('menolak file yang bukan foto dan foto di atas 200 KB', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId } = await insertTestItem(tx);
+			const pdf = new Blob([new TextEncoder().encode('%PDF-1.7 bukan foto')]);
+
+			await expect(setItemPhoto(actor, itemId, pdf, context)).rejects.toThrow(ValidationError);
+			await expect(setItemPhoto(actor, itemId, jpeg(MAX_PHOTO_BYTES + 1), context)).rejects.toThrow(
+				ValidationError
+			);
+			await expect(getItemPhoto(itemId)).rejects.toThrow(NotFoundError);
+		});
+	});
+});
+
 describe('addItemUnit', () => {
 	it('menolak satuan yang sudah aktif untuk item yang sama (D-47)', async () => {
 		await withRollback(async (tx) => {
@@ -237,11 +292,12 @@ describe('harga per perusahaan (D-72)', () => {
 			await set('CMP-HRG-A', 5500.5);
 			await set('CMP-HRG-A', 5500.5);
 
-			const prices = await listItemPrices(actor, itemId);
+			const { prices } = await listItemPricePage(actor, itemId, {
+				search: 'CMP-HRG',
+				paging: TEST_LIST.paging
+			});
 			expect(
-				prices
-					.filter((price) => price.companyId.startsWith('CMP-HRG'))
-					.map(({ companyId, unitPriceCents }) => ({ companyId, unitPriceCents }))
+				prices.map(({ companyId, unitPriceCents }) => ({ companyId, unitPriceCents }))
 			).toEqual([
 				{ companyId: 'CMP-HRG-A', unitPriceCents: 550_050 },
 				{ companyId: 'CMP-HRG-B', unitPriceCents: 800_000 }
@@ -255,6 +311,43 @@ describe('harga per perusahaan (D-72)', () => {
 				.where(eq(companyItemPrices.itemId, itemId));
 			expect(history).toHaveLength(3);
 			await expect(set('CMP-TIDAK-ADA', 1000)).rejects.toThrow(NotFoundError);
+		});
+	});
+
+	it('daftar harga dicari lewat nama perusahaan dan dibagi per halaman', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId } = await insertTestItem(tx);
+			await Promise.all(
+				['CMP-CARI-1', 'CMP-CARI-2', 'CMP-CARI-3'].map((id) => insertTestClinic(tx, id))
+			);
+			const pageOf = (page: number) =>
+				listItemPricePage(actor, itemId, {
+					search: 'cmp-cari',
+					paging: { ...TEST_LIST.paging, page, pageSize: 2 }
+				});
+
+			const [first, second] = [await pageOf(1), await pageOf(2)];
+			expect(first.total).toBe(3);
+			expect(first.prices.map((price) => price.companyId)).toEqual(['CMP-CARI-1', 'CMP-CARI-2']);
+			expect(second.prices.map((price) => price.companyId)).toEqual(['CMP-CARI-3']);
+		});
+	});
+
+	it('memakai jumlah query yang sama untuk 1 dan 50 perusahaan', async () => {
+		await withRollback(async (tx) => {
+			const actor = await pharmacist(tx);
+			const { itemId } = await insertTestItem(tx);
+			const query = { search: 'CMP-QRY', paging: TEST_LIST.paging };
+			await insertTestClinic(tx, 'CMP-QRY-0');
+			const single = await countQueries(() => listItemPricePage(actor, itemId, query));
+			await Promise.all(
+				Array.from({ length: 49 }, (_, index) => insertTestClinic(tx, `CMP-QRY-${index + 1}`))
+			);
+			const many = await countQueries(() => listItemPricePage(actor, itemId, query));
+
+			expect(many).toBe(single);
+			expect((await listItemPricePage(actor, itemId, query)).prices).toHaveLength(50);
 		});
 	});
 });

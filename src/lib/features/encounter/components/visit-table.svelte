@@ -15,6 +15,7 @@
 
 	type Visit = {
 		id: number;
+		number: string;
 		patientName: string;
 		employeeNumber: string | null;
 		department: string | null;
@@ -77,7 +78,7 @@
 					{/if}
 				</Table.Cell>
 				<Table.Cell>
-					<ViewButton href={resolve('/(app)/kunjungan/[id]', { id: String(visit.id) })} />
+					<ViewButton href={resolve('/(app)/kunjungan/[nomor]', { nomor: visit.number })} />
 				</Table.Cell>
 			</Table.Row>
 		{/each}

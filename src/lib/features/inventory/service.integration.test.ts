@@ -22,6 +22,7 @@ import {
 	getLedger,
 	getLowStock,
 	getStock,
+	listItemMinimumPage,
 	postAdjustment,
 	setStockMinimum
 } from './service.server.ts';
@@ -134,6 +135,69 @@ describe('getLowStock (D-54)', () => {
 				{ itemId: empty.itemId, qty: 0 }
 			]);
 			expect(await countLowStock()).toBe(countBefore + 2);
+		});
+	});
+
+	it('daftar minimum per lokasi bisa dicari, termasuk gudang lewat namanya', async () => {
+		await withRollback(async (tx) => {
+			const actor = await actorWith(tx, ROLE.CAM_PHARMACIST);
+			const [{ locationId }] = await Promise.all([
+				insertTestClinic(tx, 'TEST-CARI-A'),
+				insertTestClinic(tx, 'TEST-CARI-B')
+			]);
+			const { itemId } = await insertTestItem(tx);
+			await setStockMinimum(actor, itemId, { locationId, minQty: 7 }, context);
+			const search = (term: string) =>
+				listItemMinimumPage(actor, itemId, { search: term, paging: TEST_LIST.paging });
+
+			const clinics = await search('test-cari');
+			expect(clinics.minimums.map(({ name, minQty }) => ({ name, minQty }))).toEqual([
+				{ name: 'Klinik TEST-CARI-A', minQty: 7 },
+				{ name: 'Klinik TEST-CARI-B', minQty: null }
+			]);
+			expect((await search('gudang')).minimums.map((row) => row.name)).toEqual([
+				'Gudang Farmasi CAM'
+			]);
+			const all = await search('');
+			expect(all.minimums[0]?.name).toBe('Gudang Farmasi CAM');
+			expect(all.total).toBeGreaterThanOrEqual(3);
+		});
+	});
+
+	it('klinik hanya melihat lokasinya sendiri, tanpa gudang', async () => {
+		await withRollback(async (tx) => {
+			await Promise.all([
+				insertTestClinic(tx, 'TEST-SCOPE-A'),
+				insertTestClinic(tx, 'TEST-SCOPE-B')
+			]);
+			const admin = await actorWith(tx, ROLE.IHC_ADMIN, 'TEST-SCOPE-A');
+			const { itemId } = await insertTestItem(tx);
+
+			const { minimums, total } = await listItemMinimumPage(admin, itemId, {
+				search: '',
+				paging: TEST_LIST.paging
+			});
+			expect({ names: minimums.map((row) => row.name), total }).toEqual({
+				names: ['Klinik TEST-SCOPE-A'],
+				total: 1
+			});
+		});
+	});
+
+	it('memakai jumlah query yang sama untuk 1 dan 50 lokasi', async () => {
+		await withRollback(async (tx) => {
+			const actor = await actorWith(tx, ROLE.CAM_PHARMACIST);
+			const { itemId } = await insertTestItem(tx);
+			const query = { search: 'TEST-QRY', paging: TEST_LIST.paging };
+			await insertTestClinic(tx, 'TEST-QRY-0');
+			const single = await countQueries(() => listItemMinimumPage(actor, itemId, query));
+			await Promise.all(
+				Array.from({ length: 49 }, (_, index) => insertTestClinic(tx, `TEST-QRY-${index + 1}`))
+			);
+			const many = await countQueries(() => listItemMinimumPage(actor, itemId, query));
+
+			expect(many).toBe(single);
+			expect((await listItemMinimumPage(actor, itemId, query)).minimums).toHaveLength(50);
 		});
 	});
 

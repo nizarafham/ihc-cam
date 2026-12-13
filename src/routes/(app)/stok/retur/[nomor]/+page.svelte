@@ -23,12 +23,12 @@
 </script>
 
 <svelte:head>
-	<title>Retur #{stockReturn.id} · IHC</title>
+	<title>Retur {stockReturn.number} · IHC</title>
 </svelte:head>
 
 <div class="mx-auto max-w-4xl space-y-6">
 	<PageHeader
-		title="Retur #{stockReturn.id}"
+		title="Retur {stockReturn.number}"
 		subtitle="{stockReturn.clinicName} → {WAREHOUSE_NAME}"
 		back={{ href: resolve('/(app)/stok/retur'), label: 'Retur Stok' }}
 	>

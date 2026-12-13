@@ -10,6 +10,7 @@ const voiders = alias(user, 'voiders');
 
 const letterColumns = {
 	id: encounterLetters.id,
+	number: encounterLetters.number,
 	type: encounterLetters.type,
 	issuedAt: encounterLetters.issuedAt,
 	issuerName: issuers.name,
@@ -43,6 +44,14 @@ export async function listActiveSickLeaves(db: DbOrTx, encounterIds: number[]) {
 		.orderBy(asc(encounterLetters.id));
 }
 
+export async function findLetterIdByNumber(db: DbOrTx, number: string) {
+	const [row] = await db
+		.select({ id: encounterLetters.id })
+		.from(encounterLetters)
+		.where(eq(encounterLetters.number, number));
+	return row?.id;
+}
+
 export async function findLetter(db: DbOrTx, encounterId: number, letterId: number) {
 	const [row] = await db
 		.select({ ...letterColumns, content: encounterLetters.content })
@@ -55,7 +64,13 @@ export async function findLetter(db: DbOrTx, encounterId: number, letterId: numb
 
 export async function insertLetter(
 	db: DbOrTx,
-	values: { encounterId: number; type: LetterType; content: LetterContent; issuedBy: string }
+	values: {
+		number: string;
+		encounterId: number;
+		type: LetterType;
+		content: LetterContent;
+		issuedBy: string;
+	}
 ): Promise<number> {
 	const [row] = await db.insert(encounterLetters).values(values).$returningId();
 	if (!row) throw new Error('Insert encounter_letters tidak mengembalikan id');

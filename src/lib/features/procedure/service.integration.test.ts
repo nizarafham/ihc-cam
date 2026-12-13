@@ -148,7 +148,7 @@ describe('harga tindakan per perusahaan (D-73)', () => {
 async function setupVisit(tx: Tx) {
 	await insertTestClinic(tx, COMPANY_A);
 	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, COMPANY_A);
-	const encounterId = await registerAndStartVisit(
+	const { id: encounterId } = await registerAndStartVisit(
 		nurse,
 		patientSchema.parse({
 			companyId: COMPANY_A,

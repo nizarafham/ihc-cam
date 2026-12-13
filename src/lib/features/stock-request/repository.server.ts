@@ -66,6 +66,7 @@ export async function listRequests(db: DbOrTx, filter: RequestListFilter & ListW
 	return db
 		.select({
 			id: stockRequests.id,
+			number: stockRequests.number,
 			status: stockRequests.status,
 			clinicName: clinics.name,
 			requestedAt: stockRequests.requestedAt,
@@ -92,10 +93,19 @@ export async function countRequests(db: DbOrTx, filter: RequestListFilter) {
 	return row?.total ?? 0;
 }
 
+export async function findRequestIdByNumber(db: DbOrTx, number: string) {
+	const [row] = await db
+		.select({ id: stockRequests.id })
+		.from(stockRequests)
+		.where(eq(stockRequests.number, number));
+	return row?.id;
+}
+
 export async function findRequestById(db: DbOrTx, requestId: number) {
 	const [row] = await db
 		.select({
 			id: stockRequests.id,
+			number: stockRequests.number,
 			status: stockRequests.status,
 			locationId: stockRequests.locationId,
 			companyId: clinics.companyId,
@@ -172,10 +182,12 @@ export async function listShipments(db: DbOrTx, requestId: number) {
 export async function insertRequest(
 	db: DbOrTx,
 	values: {
+		number: string;
 		locationId: number;
 		status: StockRequestStatus;
 		note: string | null;
 		requestedBy: string;
+		requestedAt: Date;
 	}
 ): Promise<number> {
 	const [row] = await db.insert(stockRequests).values(values).$returningId();

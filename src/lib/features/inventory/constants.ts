@@ -8,6 +8,8 @@ export const LOCATION_KIND = {
 export type LocationKind = (typeof LOCATION_KIND)[keyof typeof LOCATION_KIND];
 
 export const WAREHOUSE_NAME = 'Gudang Farmasi CAM';
+// Kode gudang di nomor dokumen (D-79), jadi tidak boleh dipakai klinik.
+export const WAREHOUSE_CODE = 'CAM';
 
 // Batch pengganti untuk item tanpa wajib batch (D-48).
 export const NO_BATCH = '';

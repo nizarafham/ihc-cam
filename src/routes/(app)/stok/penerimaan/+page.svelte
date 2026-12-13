@@ -47,9 +47,10 @@
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
+					<Table.Head>Nomor penerimaan</Table.Head>
 					<DateHead label="Tanggal terima" {sort} />
 					<Table.Head>Pemasok</Table.Head>
-					<Table.Head>Jumlah baris</Table.Head>
+					<Table.Head>Jumlah barang</Table.Head>
 					<Table.Head>Aksi</Table.Head>
 				</Table.Row>
 			</Table.Header>
@@ -57,12 +58,17 @@
 				{#each data.receipts as receipt, index (receipt.id)}
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
+						<Table.Cell class="font-mono text-sm">{receipt.number}</Table.Cell>
 						<Table.Cell>{formatCalendarDate(receipt.receivedOn)}</Table.Cell>
 						<Table.Cell class="font-medium">{receipt.supplierName}</Table.Cell>
-						<Table.Cell>{formatNumber(receipt.lineCount)}</Table.Cell>
+						<Table.Cell>
+							{receipt.quantities
+								.map((quantity) => `${formatNumber(quantity.qty)} ${quantity.unitName}`)
+								.join(', ')}
+						</Table.Cell>
 						<Table.Cell>
 							<ViewButton
-								href={resolve('/(app)/stok/penerimaan/[id]', { id: String(receipt.id) })}
+								href={resolve('/(app)/stok/penerimaan/[nomor]', { nomor: receipt.number })}
 							/>
 						</Table.Cell>
 					</Table.Row>

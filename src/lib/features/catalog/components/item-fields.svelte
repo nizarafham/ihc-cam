@@ -1,11 +1,18 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { SuperForm } from 'sveltekit-superforms';
+	import InfoTip from '#lib/components/shared/info-tip.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { ITEM_TYPE, ITEM_TYPE_LABEL, ITEM_TYPES, type ItemType } from '../constants.ts';
+	import {
+		BATCH_HELP,
+		ITEM_TYPE,
+		ITEM_TYPE_LABEL,
+		ITEM_TYPES,
+		type ItemType
+	} from '../constants.ts';
 	import type { ItemInput } from '../schema.ts';
 
 	type Props = {
@@ -122,7 +129,10 @@
 	{/if}
 	<div class="space-y-1 rounded-md border p-3 text-sm">
 		<p>Satuan dasar: <span class="font-medium">{locked.baseUnitName}</span></p>
-		<p>Catat batch: <span class="font-medium">{$formData.requiresBatch ? 'Ya' : 'Tidak'}</span></p>
+		<p class="flex items-center gap-1">
+			Catat batch: <span class="font-medium">{$formData.requiresBatch ? 'Ya' : 'Tidak'}</span>
+			<InfoTip label="batch" text={BATCH_HELP} />
+		</p>
 		<p class="text-muted-foreground">Tidak bisa diubah karena item sudah punya transaksi stok.</p>
 	</div>
 {:else}
@@ -158,6 +168,7 @@
 				<div class="flex items-center gap-2">
 					<Checkbox {...props} bind:checked={$formData.requiresBatch} />
 					<Form.Label>Catat batch dan tanggal kedaluwarsa</Form.Label>
+					<InfoTip label="batch" text={BATCH_HELP} />
 				</div>
 			{/snippet}
 		</Form.Control>

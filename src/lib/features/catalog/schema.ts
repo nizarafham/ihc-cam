@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ITEM_TYPES, type ItemType } from './constants.ts';
+import { ITEM_TYPES, MAX_PHOTO_BYTES, PHOTO_CONTENT_TYPES, type ItemType } from './constants.ts';
 
 const optionalText = (max: number) => z.string().trim().max(max).default('');
 
@@ -42,6 +42,15 @@ export const itemUnitIdSchema = z.object({
 	itemUnitId: z.coerce.number().int().positive()
 });
 
+// Tipe file dari browser hanya dicek awal; server memeriksa isi filenya (D-78).
+export const itemPhotoSchema = z.object({
+	photo: z
+		.file({ error: 'Pilih foto.' })
+		.min(1, { error: 'Pilih foto.' })
+		.max(MAX_PHOTO_BYTES, { error: 'Foto maksimal 200 KB.' })
+		.mime([...PHOTO_CONTENT_TYPES], { error: 'Foto harus JPG, PNG, atau WebP.' })
+});
+
 // Harga per satuan dasar dalam rupiah (D-72). Disimpan decimal(15,2).
 export const companyPriceSchema = z.object({
 	companyId: z.string().min(1).max(64),
@@ -63,3 +72,4 @@ export type UnitInput = z.infer<typeof unitSchema>;
 export type ItemInput = z.infer<typeof itemSchema>;
 export type ItemUnitInput = z.infer<typeof itemUnitSchema>;
 export type CompanyPriceInput = z.infer<typeof companyPriceSchema>;
+export type ItemPhotoInput = z.infer<typeof itemPhotoSchema>;

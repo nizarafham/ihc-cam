@@ -19,7 +19,7 @@ import {
 	soapSchema,
 	workAccidentSchema
 } from '#lib/features/encounter/schema.ts';
-import { getEncounter } from '#lib/features/encounter/service.server.ts';
+import { findEncounterId, getEncounter } from '#lib/features/encounter/service.server.ts';
 import {
 	finishEncounter,
 	moveEncounter,
@@ -43,14 +43,13 @@ import { listProcedureOptions } from '#lib/features/procedure/service.server.ts'
 import { listMcuSummaries } from '#lib/features/patient/mcu-summary.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
 import { withHttpErrors } from '#lib/server/errors.ts';
-import { idParam } from '#lib/server/params.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { visitForms } from './forms.server.ts';
 import { buttonAction, formAction } from './visit-action.server.ts';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const actor = requireRole(locals, RECORD_VIEWER_ROLES);
-	const encounterId = idParam(params.id);
+	const encounterId = await withHttpErrors(() => findEncounterId(params.nomor));
 	const detail = await withHttpErrors(() =>
 		getEncounter(actor, encounterId, { requestId: locals.requestId })
 	);

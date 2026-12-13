@@ -2,7 +2,7 @@ import { grantCoversCompany, type Grant } from '#lib/features/account/grants.ts'
 import { SCOPE_KIND } from '#lib/features/account/constants.ts';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
 import { NotFoundError } from '#lib/server/errors.ts';
-import { LOCATION_KIND, WAREHOUSE_NAME } from './constants.ts';
+import { LOCATION_KIND, WAREHOUSE_CODE, WAREHOUSE_NAME } from './constants.ts';
 import * as repository from './repository.server.ts';
 
 export type Location = {
@@ -10,6 +10,7 @@ export type Location = {
 	kind: string;
 	companyId: string | null;
 	clinicName: string | null;
+	clinicCode: string | null;
 };
 
 // Dipanggil saat klinik dibuat, di transaksi yang sama (D-41).
@@ -37,6 +38,13 @@ export async function requireClinicLocationId(db: DbOrTx, clinicId: number): Pro
 export function locationName(location: { kind: string; clinicName: string | null }): string {
 	if (location.kind === LOCATION_KIND.CAM_WAREHOUSE) return WAREHOUSE_NAME;
 	return location.clinicName ?? '-';
+}
+
+// Kode di nomor dokumen stok (D-79).
+export function locationCode(location: { kind: string; clinicCode: string | null }): string {
+	if (location.kind === LOCATION_KIND.CAM_WAREHOUSE) return WAREHOUSE_CODE;
+	if (!location.clinicCode) throw new Error('Lokasi klinik tanpa kode klinik');
+	return location.clinicCode;
 }
 
 // Gudang CAM hanya untuk role global; lokasi klinik mengikuti scope perusahaan (D-44).

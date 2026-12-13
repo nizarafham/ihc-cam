@@ -11,6 +11,12 @@ import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
+import {
+	DOCUMENT_PREFIX,
+	nextDocumentNumber,
+	type CreatedDocument,
+	type DocumentPrefix
+} from '#lib/server/document-number.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY, LETTER_TYPE, type LetterType } from './constants.ts';
 import * as repository from './repository.server.ts';
@@ -22,6 +28,11 @@ import {
 } from './schema.ts';
 
 type Subject = { companyId: string; patientId: number };
+
+const NUMBER_PREFIX: Record<LetterType, DocumentPrefix> = {
+	[LETTER_TYPE.SICK_LEAVE]: DOCUMENT_PREFIX.SICK_LEAVE,
+	[LETTER_TYPE.REFERRAL]: DOCUMENT_PREFIX.REFERRAL
+};
 type LetterHeader = Pick<LetterContent, 'clinicName' | 'companyName' | 'issuedOn' | 'patient'>;
 
 function letterAudit(
@@ -62,6 +73,13 @@ export async function listRestPeriods(encounterIds: number[]): Promise<Map<numbe
 	return periods;
 }
 
+// Nomor di URL diubah ke id. Scope dicek getLetter lewat kunjungannya.
+export async function findLetterId(number: string): Promise<number> {
+	const id = await repository.findLetterIdByNumber(db, number);
+	if (!id) throw new NotFoundError();
+	return id;
+}
+
 export async function getLetter(
 	actor: Actor,
 	encounterId: number,
@@ -83,7 +101,7 @@ async function issueLetter(
 	encounterId: number,
 	context: RequestContext,
 	write: (tx: Tx, header: LetterHeader) => Promise<LetterContent>
-): Promise<number> {
+): Promise<CreatedDocument> {
 	return db.transaction(async (tx) => {
 		requirePermission(await lockEncounter(tx, actor, encounterId), 'canIssueLetter');
 		const encounter = await requireEncounter(tx, actor, encounterId);
@@ -99,7 +117,14 @@ async function issueLetter(
 				department: encounter.department
 			}
 		});
+		const number = await nextDocumentNumber(
+			tx,
+			NUMBER_PREFIX[content.type],
+			encounter.clinicCode,
+			new Date()
+		);
 		const letterId = await repository.insertLetter(tx, {
+			number,
 			encounterId,
 			type: content.type,
 			content,
@@ -107,9 +132,9 @@ async function issueLetter(
 		});
 		await recordAudit(tx, {
 			...letterAudit(actor, context, encounter, letterId, AUDIT_ACTION.LETTER_ISSUED),
-			after: { type: content.type }
+			after: { type: content.type, number }
 		});
-		return letterId;
+		return { id: letterId, number };
 	});
 }
 
@@ -118,7 +143,7 @@ export async function issueSickLeave(
 	encounterId: number,
 	input: SickLeaveInput,
 	context: RequestContext
-): Promise<number> {
+): Promise<CreatedDocument> {
 	return issueLetter(actor, encounterId, context, (_tx, header) =>
 		Promise.resolve({
 			type: LETTER_TYPE.SICK_LEAVE,
@@ -138,7 +163,7 @@ export async function issueReferral(
 	encounterId: number,
 	input: ReferralInput,
 	context: RequestContext
-): Promise<number> {
+): Promise<CreatedDocument> {
 	return issueLetter(actor, encounterId, context, async (tx, header) => {
 		const diagnoses = await listEncounterDiagnoses(tx, encounterId);
 		if (!diagnoses.some((row) => row.kind === DIAGNOSIS_KIND.PRIMARY)) {

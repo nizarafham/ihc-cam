@@ -64,7 +64,7 @@
 </script>
 
 <svelte:head>
-	<title>Kunjungan #{encounter.id} · IHC</title>
+	<title>Kunjungan {encounter.number} · IHC</title>
 </svelte:head>
 
 <!-- Pindah antar-kunjungan memakai halaman yang sama. Tanpa key, isian pasien sebelumnya ikut terbawa. -->
@@ -85,7 +85,7 @@
 				{/snippet}
 				{#if data.controlOf}
 					<ViewButton
-						href={resolve('/(app)/kunjungan/[id]', { id: String(data.controlOf.encounterId) })}
+						href={resolve('/(app)/kunjungan/[nomor]', { nomor: data.controlOf.encounterNumber })}
 						label="Lihat kunjungan asal"
 					/>
 				{/if}
@@ -99,7 +99,7 @@
 				</Button>
 			</PageHeader>
 			<p class="text-sm text-muted-foreground">
-				Kunjungan #{encounter.id}, datang {formatDateTime(encounter.checkedInAt)}, diterima
+				Kunjungan {encounter.number}, datang {formatDateTime(encounter.checkedInAt)}, diterima
 				{encounter.starterName}{encounter.doctorName ? `, diperiksa ${encounter.doctorName}` : ''}
 			</p>
 			<EncounterActions
@@ -199,7 +199,7 @@
 						<Card.Header><Card.Title>Surat</Card.Title></Card.Header>
 						<Card.Content class="space-y-4">
 							<LetterList
-								encounterId={encounter.id}
+								encounterNumber={encounter.number}
 								letters={data.letters}
 								canVoid={permissions.canIssueLetter}
 							/>

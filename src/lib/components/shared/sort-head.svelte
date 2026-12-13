@@ -5,12 +5,18 @@
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import { LIST_PARAM, queryHref, SORT_DIRECTION, type Sort } from '#lib/list-query.ts';
+	import { LIST_PARAM, listParam, queryHref, SORT_DIRECTION, type Sort } from '#lib/list-query.ts';
 
 	// Kepala kolom yang mengurutkan tabel. Tanpa `onSort`, urutannya lewat URL.
-	type Props = { label: string; by: string; sort: Sort; onSort?: (sort: Sort) => void };
+	type Props = {
+		label: string;
+		by: string;
+		sort: Sort;
+		onSort?: (sort: Sort) => void;
+		prefix?: string;
+	};
 
-	let { label, by, sort, onSort }: Props = $props();
+	let { label, by, sort, onSort, prefix }: Props = $props();
 
 	const isActive = $derived(sort.by === by);
 	const isDescending = $derived(isActive && sort.direction === SORT_DIRECTION.DESC);
@@ -20,9 +26,9 @@
 	});
 	const href = $derived(
 		queryHref(page.url.searchParams, {
-			[LIST_PARAM.SORT]: next.by,
-			[LIST_PARAM.DIRECTION]: next.direction,
-			[LIST_PARAM.PAGE]: null
+			[listParam(LIST_PARAM.SORT, prefix)]: next.by,
+			[listParam(LIST_PARAM.DIRECTION, prefix)]: next.direction,
+			[listParam(LIST_PARAM.PAGE, prefix)]: null
 		})
 	);
 	const ariaSort = $derived(isDescending ? 'descending' : 'ascending');

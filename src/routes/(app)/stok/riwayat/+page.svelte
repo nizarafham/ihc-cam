@@ -30,9 +30,9 @@
 	// Filter item datang dari tombol Riwayat di halaman stok.
 	const itemId = $derived(page.url.searchParams.get('item'));
 
-	function referenceText(type: string | null, id: number | null) {
-		if (!type || !id) return null;
-		return `${REFERENCE_LABEL[type as ReferenceType]} #${id}`;
+	function referenceText(type: string | null, number: string | null) {
+		if (!type || !number) return null;
+		return `${REFERENCE_LABEL[type as ReferenceType]} ${number}`;
 	}
 </script>
 
@@ -89,8 +89,8 @@
 							{entry.baseUnitName}
 						</Table.Cell>
 						<Table.Cell class="max-w-xs text-sm whitespace-normal">
-							{#if referenceText(entry.referenceType, entry.referenceId)}
-								<p>{referenceText(entry.referenceType, entry.referenceId)}</p>
+							{#if referenceText(entry.referenceType, entry.referenceNumber)}
+								<p>{referenceText(entry.referenceType, entry.referenceNumber)}</p>
 							{/if}
 							{#if entry.reason}
 								<p class="text-muted-foreground">{entry.reason}</p>

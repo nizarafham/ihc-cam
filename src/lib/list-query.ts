@@ -8,7 +8,8 @@ export const LIST_PARAM = {
 	SORT: 'urut',
 	DIRECTION: 'arah',
 	FROM: 'dari',
-	UNTIL: 'sampai'
+	UNTIL: 'sampai',
+	SEARCH: 'cari'
 } as const;
 
 export const PAGE_SIZES: readonly number[] = [5, 10, 15, 20];
@@ -43,9 +44,32 @@ const listParamSchema = z.object({
 	[LIST_PARAM.UNTIL]: isoDate.nullable().catch(null)
 });
 
+// Halaman dengan lebih dari satu daftar memberi awalan pada parameter tiap daftar, misalnya `harga.halaman`.
+export function listParam(name: string, prefix?: string): string {
+	return prefix ? `${prefix}.${name}` : name;
+}
+
+function ownParams(params: QueryParams, prefix: string): [string, string][] {
+	const start = listParam('', prefix);
+	return [...params]
+		.filter(([name]) => name.startsWith(start))
+		.map(([name, value]) => [name.slice(start.length), value]);
+}
+
+const searchSchema = z.object({
+	[LIST_PARAM.SEARCH]: z.string().trim().max(100).default('').catch('')
+});
+
+// Kata pencarian daftar berawalan; daftar biasa membaca `cari` lewat schema fiturnya.
+export function readSearch(params: QueryParams, prefix: string): string {
+	return searchSchema.parse(Object.fromEntries(ownParams(params, prefix))).cari;
+}
+
 // Nilai yang tidak valid diganti nilai bawaan, jadi tidak pernah gagal.
-export function readListQuery(params: QueryParams): ListQuery {
-	const query = listParamSchema.parse(Object.fromEntries(params));
+export function readListQuery(params: QueryParams, prefix?: string): ListQuery {
+	const query = listParamSchema.parse(
+		Object.fromEntries(prefix ? ownParams(params, prefix) : params)
+	);
 	return {
 		paging: {
 			page: query.halaman,

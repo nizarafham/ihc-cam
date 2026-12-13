@@ -10,11 +10,16 @@ import {
 	type Patient
 } from '#lib/features/patient/service.server.ts';
 import { auditActor, type RequestContext } from '#lib/server/audit.ts';
+import {
+	DOCUMENT_PREFIX,
+	nextDocumentNumber,
+	type CreatedDocument
+} from '#lib/server/document-number.ts';
 import { listWindow, type ListQuery, type Paging } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
-import { ConflictError, ValidationError } from '#lib/server/errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { requireEncounter } from './access.server.ts';
 import { auditEncounter } from './audit-trail.server.ts';
 import {
@@ -44,16 +49,18 @@ async function startFor(
 	patient: Patient,
 	context: RequestContext,
 	followUpId?: number
-): Promise<number> {
+): Promise<CreatedDocument> {
 	if (!patient.clinicIsActive) throw new ValidationError('Klinik ini sudah nonaktif.');
-	const activeId = await repository.findEncounterIdOfPatient(tx, patient.id, ACTIVE_STATUSES);
-	if (activeId) {
+	const active = await repository.findEncounterOfPatient(tx, patient.id, ACTIVE_STATUSES);
+	if (active) {
 		throw new ConflictError(
-			`${patient.name} masih punya kunjungan yang berjalan (#${activeId}). Selesaikan dulu.`
+			`${patient.name} masih punya kunjungan yang berjalan (${active.number}). Selesaikan dulu.`
 		);
 	}
 	const now = new Date();
+	const number = await nextDocumentNumber(tx, DOCUMENT_PREFIX.ENCOUNTER, patient.clinicCode, now);
 	const encounterId = await repository.insertEncounter(tx, {
+		number,
 		patientId: patient.id,
 		clinicId: patient.clinicId,
 		companyId: patient.companyId,
@@ -79,16 +86,16 @@ async function startFor(
 		actor,
 		context,
 		{ id: encounterId, companyId: patient.companyId, patientId: patient.id },
-		{ action: AUDIT_ACTION.ENCOUNTER_STARTED, after: { followUpId: followUpId ?? null } }
+		{ action: AUDIT_ACTION.ENCOUNTER_STARTED, after: { number, followUpId: followUpId ?? null } }
 	);
-	return encounterId;
+	return { id: encounterId, number };
 }
 
 export async function startVisit(
 	actor: Actor,
 	input: { patientId: number; followUpId?: number },
 	context: RequestContext
-): Promise<number> {
+): Promise<CreatedDocument> {
 	return db.transaction(async (tx) => {
 		const patient = await lockPatient(tx, actor, input.patientId);
 		return startFor(tx, actor, patient, context, input.followUpId);
@@ -99,7 +106,7 @@ export async function registerAndStartVisit(
 	actor: Actor,
 	input: PatientInput,
 	context: RequestContext
-): Promise<number> {
+): Promise<CreatedDocument> {
 	return db.transaction(async (tx) => {
 		const patient = await registerPatient(tx, actor, input, context);
 		return startFor(tx, actor, patient, context);
@@ -113,11 +120,10 @@ export async function transferAndStartVisit(
 	patientId: number,
 	input: PatientInput,
 	context: RequestContext
-): Promise<number> {
+): Promise<CreatedDocument> {
 	return db.transaction(async (tx) => {
 		const patient = await transferPatient(tx, actor, patientId, input, context);
-		const activeId = await repository.findEncounterIdOfPatient(tx, patientId, ACTIVE_STATUSES);
-		if (activeId) {
+		if (await repository.findEncounterOfPatient(tx, patientId, ACTIVE_STATUSES)) {
 			throw new ConflictError(
 				`${patient.name} masih punya kunjungan yang berjalan di klinik sebelumnya. Minta klinik itu menyelesaikannya dulu.`
 			);
@@ -217,6 +223,13 @@ async function pageOfHistory(filter: VisitHistoryFilter, paging: Paging) {
 		repository.countVisitHistory(db, filter)
 	]);
 	return { visits, total };
+}
+
+// Nomor di URL diubah ke id. Scope tetap dicek oleh service yang memakai id itu.
+export async function findEncounterId(number: string): Promise<number> {
+	const id = await repository.findEncounterIdByNumber(db, number);
+	if (!id) throw new NotFoundError();
+	return id;
 }
 
 export async function getEncounter(actor: Actor, encounterId: number, context: RequestContext) {

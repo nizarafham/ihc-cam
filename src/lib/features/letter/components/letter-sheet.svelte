@@ -5,9 +5,9 @@
 	import { LETTER_TYPE, LETTER_TYPE_LABEL } from '../constants.ts';
 	import type { LetterContent } from '../schema.ts';
 
-	type Props = { letterId: number; content: LetterContent };
+	type Props = { number: string; content: LetterContent };
 
-	let { letterId, content }: Props = $props();
+	let { number, content }: Props = $props();
 
 	const identity = $derived([
 		{ label: 'Nama', value: content.patient.name },
@@ -23,7 +23,7 @@
 	<header class="space-y-1 border-b pb-4 text-center">
 		<p class="font-medium">{content.clinicName}</p>
 		<h1 class="text-2xl font-semibold">{LETTER_TYPE_LABEL[content.type]}</h1>
-		<p class="text-muted-foreground">Nomor {letterId}</p>
+		<p class="text-muted-foreground">Nomor {number}</p>
 	</header>
 
 	{#if content.type === LETTER_TYPE.REFERRAL}

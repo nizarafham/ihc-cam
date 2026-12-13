@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gt, inArray, like, or, sql, type SQL } from 'drizzle-orm';
+import type { AnyMySqlColumn } from 'drizzle-orm/mysql-core';
 import type { DateRange, ListWindow } from '#lib/list-query.ts';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
 import { timeInRange } from '#lib/server/db/date-range.ts';
@@ -6,17 +7,27 @@ import { caseById } from '#lib/server/db/case-by-id.ts';
 import { containsPattern } from '#lib/server/db/like.ts';
 import {
 	clinics,
+	dispensings,
+	ihcEncounters,
 	inventoryBalances,
 	inventoryBatches,
 	inventoryItems,
 	inventoryLedger,
 	inventoryLocations,
+	purchaseReceipts,
 	stockMinimums,
+	stockRequests,
+	stockReturns,
 	units,
 	user
 } from '#lib/server/db/schema/index.ts';
 import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
-import { LOCATION_KIND, type LocationKind } from './constants.ts';
+import {
+	LOCATION_KIND,
+	REFERENCE_TYPE,
+	type LocationKind,
+	type ReferenceType
+} from './constants.ts';
 
 export type BalanceKey = { locationId: number; itemId: number; batchId: number };
 
@@ -46,7 +57,8 @@ const locationColumns = {
 	clinicId: inventoryLocations.clinicId,
 	companyId: clinics.companyId,
 	companyName: clinics.companyName,
-	clinicName: clinics.name
+	clinicName: clinics.name,
+	clinicCode: clinics.code
 };
 
 // companyIds null = semua lokasi (role global). Gudang CAM hanya ikut untuk role global.
@@ -322,6 +334,9 @@ const LEDGER_ORDER: SortOptions = {
 	tanggal: [[inventoryLedger.id, asc]]
 };
 
+const referenceOf = (type: ReferenceType, id: AnyMySqlColumn) =>
+	and(eq(inventoryLedger.referenceType, type), eq(inventoryLedger.referenceId, id));
+
 export async function listLedger(db: DbOrTx, filter: LedgerListFilter & ListWindow) {
 	return db
 		.select({
@@ -335,7 +350,10 @@ export async function listLedger(db: DbOrTx, filter: LedgerListFilter & ListWind
 			qtyDelta: inventoryLedger.qtyDelta,
 			txnType: inventoryLedger.txnType,
 			referenceType: inventoryLedger.referenceType,
-			referenceId: inventoryLedger.referenceId,
+			// Pemberian obat ditampilkan dengan nomor kunjungannya (D-79).
+			referenceNumber: sql<
+				string | null
+			>`coalesce(${purchaseReceipts.number}, ${stockRequests.number}, ${stockReturns.number}, ${ihcEncounters.number})`,
 			reason: inventoryLedger.reason,
 			actorName: user.name
 		})
@@ -344,6 +362,11 @@ export async function listLedger(db: DbOrTx, filter: LedgerListFilter & ListWind
 		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
 		.innerJoin(inventoryBatches, eq(inventoryBatches.id, inventoryLedger.batchId))
 		.innerJoin(user, eq(user.id, inventoryLedger.actorUserId))
+		.leftJoin(purchaseReceipts, referenceOf(REFERENCE_TYPE.PURCHASE_RECEIPT, purchaseReceipts.id))
+		.leftJoin(stockRequests, referenceOf(REFERENCE_TYPE.STOCK_REQUEST, stockRequests.id))
+		.leftJoin(stockReturns, referenceOf(REFERENCE_TYPE.STOCK_RETURN, stockReturns.id))
+		.leftJoin(dispensings, referenceOf(REFERENCE_TYPE.DISPENSING, dispensings.id))
+		.leftJoin(ihcEncounters, eq(ihcEncounters.id, dispensings.encounterId))
 		.where(ledgerCondition(filter))
 		.orderBy(...sortOrder(LEDGER_ORDER, filter.sort))
 		.limit(filter.limit)
@@ -382,11 +405,71 @@ export async function upsertMinimum(
 		});
 }
 
-export async function listMinimumsForItem(db: DbOrTx, itemId: number) {
+export type MinimumLocationFilter = {
+	itemId: number;
+	// Gudang tidak punya baris clinics, jadi pencariannya diputuskan service lewat nama tetapnya.
+	includeWarehouse: boolean;
+	companyIds: string[] | null;
+	search: string;
+};
+
+// Gudang selalu di atas, lalu klinik urut nama.
+const MINIMUM_LOCATION_ORDER: SortOptions = {
+	no: [
+		[inventoryLocations.kind, asc],
+		[clinics.name, asc],
+		[inventoryLocations.id, asc]
+	]
+};
+
+function minimumLocationWhere(filter: MinimumLocationFilter) {
+	const clinicConditions: SQL[] = [eq(inventoryLocations.kind, LOCATION_KIND.CLINIC)];
+	if (filter.companyIds) clinicConditions.push(inArray(clinics.companyId, filter.companyIds));
+	if (filter.search) {
+		const pattern = containsPattern(filter.search);
+		const search = or(like(clinics.name, pattern), like(clinics.companyName, pattern));
+		if (search) clinicConditions.push(search);
+	}
+	return or(
+		filter.includeWarehouse ? eq(inventoryLocations.kind, LOCATION_KIND.CAM_WAREHOUSE) : undefined,
+		and(...clinicConditions)
+	);
+}
+
+const isEmptyScope = (filter: MinimumLocationFilter) =>
+	!filter.includeWarehouse && filter.companyIds?.length === 0;
+
+// Satu baris per lokasi, termasuk yang minimumnya belum diatur untuk item ini.
+export async function listMinimumLocationPage(
+	db: DbOrTx,
+	filter: MinimumLocationFilter & ListWindow
+) {
+	if (isEmptyScope(filter)) return [];
 	return db
-		.select({ locationId: stockMinimums.locationId, minQty: stockMinimums.minQty })
-		.from(stockMinimums)
-		.where(eq(stockMinimums.itemId, itemId));
+		.select({ ...locationColumns, minQty: stockMinimums.minQty })
+		.from(inventoryLocations)
+		.leftJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
+		.leftJoin(
+			stockMinimums,
+			and(
+				eq(stockMinimums.locationId, inventoryLocations.id),
+				eq(stockMinimums.itemId, filter.itemId)
+			)
+		)
+		.where(minimumLocationWhere(filter))
+		.orderBy(...sortOrder(MINIMUM_LOCATION_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countMinimumLocations(db: DbOrTx, filter: MinimumLocationFilter) {
+	if (isEmptyScope(filter)) return 0;
+	const [row] = await db
+		.select({ total: count() })
+		.from(inventoryLocations)
+		.leftJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
+		.where(minimumLocationWhere(filter));
+	return row?.total ?? 0;
 }
 
 export async function listMinimumItemIds(db: DbOrTx, locationId: number) {

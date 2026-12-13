@@ -8,13 +8,20 @@
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
+	import InfoTip from '#lib/components/shared/info-tip.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import { ITEM_TYPE_LABEL, ITEM_TYPES, type ItemType } from '#lib/features/catalog/constants.ts';
+	import ItemPhoto from '#lib/features/catalog/components/item-photo.svelte';
+	import {
+		BATCH_HELP,
+		ITEM_TYPE_LABEL,
+		ITEM_TYPES,
+		type ItemType
+	} from '#lib/features/catalog/constants.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
@@ -55,11 +62,17 @@
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} sort={data.paging.sort} />
+					<Table.Head>Foto</Table.Head>
 					<Table.Head>Kode</Table.Head>
 					<Table.Head>Nama</Table.Head>
 					<Table.Head>Jenis</Table.Head>
 					<Table.Head>Satuan dasar</Table.Head>
-					<Table.Head>Batch</Table.Head>
+					<Table.Head>
+						<span class="inline-flex items-center gap-1">
+							Batch
+							<InfoTip label="batch" text={BATCH_HELP} />
+						</span>
+					</Table.Head>
 					<Table.Head>Status</Table.Head>
 					<Table.Head>Aksi</Table.Head>
 				</Table.Row>
@@ -68,6 +81,9 @@
 				{#each data.items as item, index (item.id)}
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
+						<Table.Cell>
+							<ItemPhoto itemId={item.id} name={item.name} version={item.photoVersion} />
+						</Table.Cell>
 						<Table.Cell class="font-mono text-sm">{item.code}</Table.Cell>
 						<Table.Cell>
 							<p class="font-medium">{item.name}</p>

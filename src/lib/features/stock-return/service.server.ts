@@ -9,6 +9,7 @@ import {
 import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import {
 	findAccessibleLocation,
+	locationCode,
 	requireWarehouseId
 } from '#lib/features/inventory/location.server.ts';
 import { getLocationBatches, listLocations } from '#lib/features/inventory/service.server.ts';
@@ -17,6 +18,11 @@ import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.
 import { listWindow, type ListQuery } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import { db } from '#lib/server/db/index.ts';
+import {
+	DOCUMENT_PREFIX,
+	nextDocumentNumber,
+	type CreatedDocument
+} from '#lib/server/document-number.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import {
 	AUDIT_ACTION,
@@ -60,6 +66,13 @@ export async function listReturns(
 }
 
 // Di luar scope dijawab 404 (ERR-17).
+// Nomor di URL diubah ke id. Hak lihat tetap dicek getReturn.
+export async function findReturnId(number: string): Promise<number> {
+	const id = await repository.findReturnIdByNumber(db, number);
+	if (!id) throw new NotFoundError();
+	return id;
+}
+
 export async function getReturn(actor: Actor, returnId: number) {
 	const [stockReturn, locationIds, lines] = await Promise.all([
 		repository.findReturnById(db, returnId),
@@ -101,7 +114,7 @@ export async function sendReturn(
 	actor: Actor,
 	input: StockReturnInput,
 	context: RequestContext
-): Promise<number> {
+): Promise<CreatedDocument> {
 	const lines = input.lines.filter((line) => line.qty > 0);
 	if (lines.length === 0) throw new ValidationError('Isi jumlah retur minimal satu batch.');
 	const keys = new Set(lines.map((line) => `${line.itemId}:${line.batchId}`));
@@ -128,11 +141,20 @@ export async function sendReturn(
 		);
 		if (invalid) throw new ValidationError('Ada item atau batch yang tidak valid.');
 
+		const now = new Date();
+		const number = await nextDocumentNumber(
+			tx,
+			DOCUMENT_PREFIX.STOCK_RETURN,
+			locationCode(location),
+			now
+		);
 		const returnId = await repository.insertReturn(tx, {
+			number,
 			locationId: location.id,
 			status: STOCK_RETURN_STATUS.SENT,
 			reason: input.reason,
-			sentBy: actor.userId
+			sentBy: actor.userId,
+			sentAt: now
 		});
 		await repository.insertReturnLines(
 			tx,
@@ -164,9 +186,9 @@ export async function sendReturn(
 			entityType: AUDIT_ENTITY.STOCK_RETURN,
 			entityId: String(returnId),
 			companyId: location.companyId,
-			after: { reason: input.reason, lineCount: lines.length }
+			after: { number, reason: input.reason, lineCount: lines.length }
 		});
-		return returnId;
+		return { id: returnId, number };
 	});
 }
 

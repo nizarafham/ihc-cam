@@ -37,6 +37,7 @@
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} sort={data.paging.sort} />
 					<Table.Head>ID perusahaan</Table.Head>
+					<Table.Head>Kode</Table.Head>
 					<Table.Head>Perusahaan</Table.Head>
 					<Table.Head>Klinik</Table.Head>
 					<Table.Head>Status</Table.Head>
@@ -48,6 +49,7 @@
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
 						<Table.Cell class="font-mono text-sm">{clinic.companyId}</Table.Cell>
+						<Table.Cell class="font-mono text-sm">{clinic.code}</Table.Cell>
 						<Table.Cell>{clinic.companyName}</Table.Cell>
 						<Table.Cell>{clinic.name}</Table.Cell>
 						<Table.Cell>

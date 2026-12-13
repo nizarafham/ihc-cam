@@ -2,13 +2,14 @@ import { fail, type RequestEvent } from '@sveltejs/kit';
 import { message, superValidate } from 'sveltekit-superforms';
 import { zod4, type ZodValidationSchema } from 'sveltekit-superforms/adapters';
 import type { z } from 'zod';
+import { findEncounterId } from '#lib/features/encounter/service.server.ts';
 import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 import type { RequestContext } from '#lib/server/audit.ts';
 import { requireRole, type Actor } from '#lib/server/authz.ts';
+import { withHttpErrors } from '#lib/server/errors.ts';
 import { formFailure, noticeFailure } from '#lib/server/form-failure.ts';
-import { idParam } from '#lib/server/params.ts';
 
-type Event = RequestEvent<{ id: string }>;
+type Event = RequestEvent<{ nomor: string }>;
 
 // Susunan argumen yang sama dengan service kunjungan, obat, dan surat.
 type Save<Input> = (
@@ -18,10 +19,11 @@ type Save<Input> = (
 	context: RequestContext
 ) => Promise<unknown>;
 
-function subjectOf({ locals, params }: Event) {
+async function subjectOf({ locals, params }: Event) {
+	const actor = requireRole(locals, CLINICAL_ROLES);
 	return {
-		actor: requireRole(locals, CLINICAL_ROLES),
-		encounterId: idParam(params.id),
+		actor,
+		encounterId: await withHttpErrors(() => findEncounterId(params.nomor)),
 		context: { requestId: locals.requestId }
 	};
 }
@@ -34,7 +36,7 @@ export function formAction<Schema extends ZodValidationSchema>(
 	doneText: string
 ) {
 	return async (event: Event) => {
-		const { actor, encounterId, context } = subjectOf(event);
+		const { actor, encounterId, context } = await subjectOf(event);
 		const form = await superValidate(event.request, zod4(schema), { id });
 		if (!form.valid) return fail(400, { form });
 		try {
@@ -53,7 +55,7 @@ export function buttonAction<Schema extends z.ZodType>(
 	doneText: string
 ) {
 	return async (event: Event) => {
-		const { actor, encounterId, context } = subjectOf(event);
+		const { actor, encounterId, context } = await subjectOf(event);
 		const input = schema.safeParse(Object.fromEntries(await event.request.formData()));
 		if (!input.success) {
 			return fail(400, { notice: input.error.issues[0]?.message ?? 'Data tidak valid.' });

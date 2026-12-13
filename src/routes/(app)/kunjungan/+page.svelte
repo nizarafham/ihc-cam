@@ -96,7 +96,7 @@
 							{formatDuration(data.now.getTime() - encounter.checkedInAt.getTime())}
 						</Table.Cell>
 						<Table.Cell>
-							<ViewButton href={resolve('/(app)/kunjungan/[id]', { id: String(encounter.id) })} />
+							<ViewButton href={resolve('/(app)/kunjungan/[nomor]', { nomor: encounter.number })} />
 						</Table.Cell>
 					</Table.Row>
 				{/each}

@@ -15,13 +15,13 @@
 </script>
 
 <svelte:head>
-	<title>{LETTER_TYPE_LABEL[letter.content.type]} #{letter.id} · IHC</title>
+	<title>{LETTER_TYPE_LABEL[letter.content.type]} {letter.number} · IHC</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6" data-sveltekit-preload-data="false">
 	<div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
 		<BackButton
-			href={resolve('/(app)/kunjungan/[id]', { id: String(data.encounterId) })}
+			href={resolve('/(app)/kunjungan/[nomor]', { nomor: data.encounterNumber })}
 			label="Kunjungan"
 		/>
 		{#if !letter.voidedAt}
@@ -42,5 +42,5 @@
 		</Alert.Root>
 	{/if}
 
-	<LetterSheet letterId={letter.id} content={letter.content} />
+	<LetterSheet number={letter.number} content={letter.content} />
 </div>

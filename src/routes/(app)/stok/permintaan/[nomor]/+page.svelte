@@ -67,12 +67,12 @@
 </script>
 
 <svelte:head>
-	<title>Permintaan #{request.id} · IHC</title>
+	<title>Permintaan {request.number} · IHC</title>
 </svelte:head>
 
 <div class="mx-auto max-w-5xl space-y-6">
 	<PageHeader
-		title="Permintaan #{request.id}"
+		title="Permintaan {request.number}"
 		subtitle={request.clinicName}
 		back={{ href: resolve('/(app)/stok/permintaan'), label: 'Permintaan Stok' }}
 	>
@@ -81,7 +81,7 @@
 		{/snippet}
 		{#if data.permissions.hasDeliveryNote}
 			<Button
-				href={resolve('/(app)/stok/permintaan/[id]/surat-jalan', { id: String(request.id) })}
+				href={resolve('/(app)/stok/permintaan/[nomor]/surat-jalan', { nomor: request.number })}
 				variant="secondary"
 			>
 				<PrinterIcon />

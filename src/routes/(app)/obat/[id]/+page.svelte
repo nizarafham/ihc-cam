@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import ImageUpIcon from '@lucide/svelte/icons/image-up';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import PowerOffIcon from '@lucide/svelte/icons/power-off';
 	import SaveIcon from '@lucide/svelte/icons/save';
@@ -8,7 +10,10 @@
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
+	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
+	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FormDialog from '#lib/components/shared/form-dialog.svelte';
+	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import ToggleActive from '#lib/components/shared/toggle-active.svelte';
@@ -17,11 +22,14 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import ItemFields from '#lib/features/catalog/components/item-fields.svelte';
+	import ItemPhotoForm from '#lib/features/catalog/components/item-photo-form.svelte';
+	import ItemPhoto from '#lib/features/catalog/components/item-photo.svelte';
 	import ItemUnitForm from '#lib/features/catalog/components/item-unit-form.svelte';
+	import { ITEM_DETAIL_LIST } from '#lib/features/catalog/constants.ts';
 	import { itemSchema } from '#lib/features/catalog/schema.ts';
 	import { formatDateTime, formatRupiah } from '#lib/format.ts';
-	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
-	import { numberRows } from '#lib/table-rows.ts';
+	import { DEFAULT_SORT, LIST_PARAM, listParam, SORT_BY, type Sort } from '#lib/list-query.ts';
+	import { numberRows, rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -38,11 +46,10 @@
 	const { enhance, submitting } = form;
 
 	let unitSort = $state.raw(DEFAULT_SORT);
-	let minimumSort = $state.raw(DEFAULT_SORT);
-	let priceSort = $state.raw(DEFAULT_SORT);
 	const unitRows = $derived(numberRows(data.itemUnits, unitSort));
-	const minimumRows = $derived(numberRows(data.minimums, minimumSort));
-	const priceRows = $derived(numberRows(data.prices, priceSort));
+
+	const minimumSearch = listParam(LIST_PARAM.SEARCH, ITEM_DETAIL_LIST.MINIMUM);
+	const priceSearch = listParam(LIST_PARAM.SEARCH, ITEM_DETAIL_LIST.PRICE);
 
 	const activeUnitIds = $derived(
 		new Set(data.itemUnits.filter((row) => row.isActive).map((row) => row.unitId))
@@ -65,6 +72,32 @@
 		{/snippet}
 		<ToggleActive name={data.item.name} isActive={data.item.isActive} />
 	</PageHeader>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>Foto</Card.Title>
+			<Card.Action>
+				<FormDialog
+					label={data.photoVersion === null ? 'Unggah foto' : 'Ganti foto'}
+					icon={ImageUpIcon}
+					title={data.photoVersion === null ? 'Unggah foto' : 'Ganti foto'}
+					size="sm"
+				>
+					{#snippet children(close)}
+						<ItemPhotoForm data={data.photoForm} onDone={close} />
+					{/snippet}
+				</FormDialog>
+			</Card.Action>
+		</Card.Header>
+		<Card.Content>
+			<ItemPhoto
+				itemId={data.item.id}
+				name={data.item.name}
+				version={data.photoVersion}
+				size="lg"
+			/>
+		</Card.Content>
+	</Card.Root>
 
 	<Card.Root>
 		<Card.Header>
@@ -153,131 +186,165 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Stok minimum per lokasi</Card.Title>
+			<Card.Action>
+				<FilterMenu
+					fields={[minimumSearch]}
+					prefix={ITEM_DETAIL_LIST.MINIMUM}
+					label="Filter lokasi"
+				>
+					<FilterSearch label="Nama lokasi atau perusahaan" name={minimumSearch} />
+				</FilterMenu>
+			</Card.Action>
 		</Card.Header>
 		<Card.Content>
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<SortHead
-							label="No."
-							by={SORT_BY.NUMBER}
-							sort={minimumSort}
-							onSort={(next: Sort) => (minimumSort = next)}
-						/>
-						<Table.Head>Lokasi</Table.Head>
-						<Table.Head>Stok minimum</Table.Head>
-						<Table.Head>Aksi</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each minimumRows as { row: location, no } (location.id)}
-						{@const formId = `stok-minimum-${location.id}`}
+			{#if data.minimums.total === 0}
+				<p class="text-sm text-muted-foreground">Tidak ada lokasi yang cocok.</p>
+			{:else}
+				<ListTable
+					total={data.minimums.total}
+					paging={data.minimums.paging}
+					prefix={ITEM_DETAIL_LIST.MINIMUM}
+				>
+					<Table.Header>
 						<Table.Row>
-							<Table.Cell>{no}</Table.Cell>
-							<Table.Cell>{location.name}</Table.Cell>
-							<Table.Cell>
-								<div class="flex items-center justify-center gap-2">
-									<Input
-										form={formId}
-										name="minQty"
-										type="number"
-										min="0"
-										value={location.minQty ?? 0}
-										class="w-32"
-										aria-label="Stok minimum {location.name}"
-									/>
-									{data.item.baseUnitName}
-								</div>
-							</Table.Cell>
-							<Table.Cell>
-								<ActionButton
-									{formId}
-									action="?/stokMinimum"
-									confirm={{ title: `Simpan stok minimum ${location.name}?`, label: 'Simpan' }}
-									fields={{ locationId: location.id }}
-									size="sm"
-								>
-									<SaveIcon />
-									Simpan
-								</ActionButton>
-							</Table.Cell>
+							<SortHead
+								label="No."
+								by={SORT_BY.NUMBER}
+								sort={data.minimums.paging.sort}
+								prefix={ITEM_DETAIL_LIST.MINIMUM}
+							/>
+							<Table.Head>Lokasi</Table.Head>
+							<Table.Head>Stok minimum</Table.Head>
+							<Table.Head>Aksi</Table.Head>
 						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
+					</Table.Header>
+					<Table.Body>
+						{#each data.minimums.minimums as location, index (location.id)}
+							{@const formId = `stok-minimum-${location.id}`}
+							<Table.Row>
+								<Table.Cell>
+									{rowNumber(index, data.minimums.total, data.minimums.paging)}
+								</Table.Cell>
+								<Table.Cell>{location.name}</Table.Cell>
+								<Table.Cell>
+									<div class="flex items-center justify-center gap-2">
+										<Input
+											form={formId}
+											name="minQty"
+											type="number"
+											min="0"
+											value={location.minQty ?? 0}
+											class="w-32"
+											aria-label="Stok minimum {location.name}"
+										/>
+										{data.item.baseUnitName}
+									</div>
+								</Table.Cell>
+								<Table.Cell>
+									<ActionButton
+										{formId}
+										action="?/stokMinimum"
+										confirm={{ title: `Simpan stok minimum ${location.name}?`, label: 'Simpan' }}
+										fields={{ locationId: location.id }}
+										size="sm"
+									>
+										<SaveIcon />
+										Simpan
+									</ActionButton>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</ListTable>
+			{/if}
 		</Card.Content>
 	</Card.Root>
 
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Harga per perusahaan</Card.Title>
+			<Card.Action>
+				<FilterMenu
+					fields={[priceSearch]}
+					prefix={ITEM_DETAIL_LIST.PRICE}
+					label="Filter perusahaan"
+				>
+					<FilterSearch label="Nama perusahaan atau klinik" name={priceSearch} />
+				</FilterMenu>
+			</Card.Action>
 		</Card.Header>
 		<Card.Content>
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<SortHead
-							label="No."
-							by={SORT_BY.NUMBER}
-							sort={priceSort}
-							onSort={(next: Sort) => (priceSort = next)}
-						/>
-						<Table.Head>Perusahaan</Table.Head>
-						<Table.Head>Harga per {data.item.baseUnitName}</Table.Head>
-						<Table.Head>Terakhir diubah</Table.Head>
-						<Table.Head>Aksi</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each priceRows as { row: price, no } (price.companyId)}
-						{@const formId = `harga-${price.companyId}`}
+			{#if data.prices.total === 0}
+				<p class="text-sm text-muted-foreground">
+					{page.url.searchParams.get(priceSearch)
+						? 'Tidak ada perusahaan yang cocok.'
+						: 'Belum ada klinik aktif.'}
+				</p>
+			{:else}
+				<ListTable
+					total={data.prices.total}
+					paging={data.prices.paging}
+					prefix={ITEM_DETAIL_LIST.PRICE}
+				>
+					<Table.Header>
 						<Table.Row>
-							<Table.Cell>{no}</Table.Cell>
-							<Table.Cell>{price.companyName}</Table.Cell>
-							<Table.Cell>
-								<Input
-									form={formId}
-									name="unitPrice"
-									type="number"
-									min="0"
-									step="0.01"
-									value={price.unitPriceCents === null ? '' : price.unitPriceCents / 100}
-									class="mx-auto w-40"
-									aria-label="Harga {price.companyName}"
-								/>
-							</Table.Cell>
-							<Table.Cell>
-								{#if price.changedAt}
-									<p>{formatRupiah(price.unitPriceCents ?? 0)}</p>
-									<p class="text-xs text-muted-foreground">
-										{price.changedByName}, {formatDateTime(price.changedAt)}
-									</p>
-								{:else}
-									<span class="text-muted-foreground">Belum diatur</span>
-								{/if}
-							</Table.Cell>
-							<Table.Cell>
-								<ActionButton
-									{formId}
-									action="?/harga"
-									confirm={{ title: `Simpan harga untuk ${price.companyName}?`, label: 'Simpan' }}
-									fields={{ companyId: price.companyId }}
-									size="sm"
-								>
-									<SaveIcon />
-									Simpan
-								</ActionButton>
-							</Table.Cell>
+							<SortHead
+								label="No."
+								by={SORT_BY.NUMBER}
+								sort={data.prices.paging.sort}
+								prefix={ITEM_DETAIL_LIST.PRICE}
+							/>
+							<Table.Head>Perusahaan</Table.Head>
+							<Table.Head>Harga per {data.item.baseUnitName}</Table.Head>
+							<Table.Head>Terakhir diubah</Table.Head>
+							<Table.Head>Aksi</Table.Head>
 						</Table.Row>
-					{:else}
-						<Table.Row>
-							<Table.Cell colspan={5} class="text-muted-foreground">
-								Belum ada klinik aktif.
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
+					</Table.Header>
+					<Table.Body>
+						{#each data.prices.prices as price, index (price.companyId)}
+							{@const formId = `harga-${price.companyId}`}
+							<Table.Row>
+								<Table.Cell>{rowNumber(index, data.prices.total, data.prices.paging)}</Table.Cell>
+								<Table.Cell>{price.companyName}</Table.Cell>
+								<Table.Cell>
+									<Input
+										form={formId}
+										name="unitPrice"
+										type="number"
+										min="0"
+										step="0.01"
+										value={price.unitPriceCents === null ? '' : price.unitPriceCents / 100}
+										class="mx-auto w-40"
+										aria-label="Harga {price.companyName}"
+									/>
+								</Table.Cell>
+								<Table.Cell>
+									{#if price.changedAt}
+										<p>{formatRupiah(price.unitPriceCents ?? 0)}</p>
+										<p class="text-xs text-muted-foreground">
+											{price.changedByName}, {formatDateTime(price.changedAt)}
+										</p>
+									{:else}
+										<span class="text-muted-foreground">Belum diatur</span>
+									{/if}
+								</Table.Cell>
+								<Table.Cell>
+									<ActionButton
+										{formId}
+										action="?/harga"
+										confirm={{ title: `Simpan harga untuk ${price.companyName}?`, label: 'Simpan' }}
+										fields={{ companyId: price.companyId }}
+										size="sm"
+									>
+										<SaveIcon />
+										Simpan
+									</ActionButton>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</ListTable>
+			{/if}
 		</Card.Content>
 	</Card.Root>
 </div>

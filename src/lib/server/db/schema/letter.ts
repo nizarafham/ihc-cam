@@ -1,6 +1,6 @@
 import { datetime, index, json, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { user } from './auth.ts';
-import { createdAt, foreignId, primaryId, userId } from './columns.ts';
+import { createdAt, documentNumber, foreignId, primaryId, userId } from './columns.ts';
 import { ihcEncounters } from './encounter.ts';
 
 // Surat sakit dan surat rujukan (D-66). content menyimpan semua isi yang dicetak saat surat dibuat,
@@ -9,6 +9,7 @@ export const encounterLetters = mysqlTable(
 	'encounter_letters',
 	{
 		id: primaryId(),
+		number: documentNumber(),
 		encounterId: foreignId()
 			.notNull()
 			.references(() => ihcEncounters.id),

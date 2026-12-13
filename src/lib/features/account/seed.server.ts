@@ -9,8 +9,18 @@ import * as repository from './repository.server.ts';
 type SeedUser = { email: string; name: string; access: { role: Role; companyId: string | null }[] };
 
 export const SEED_CLINICS = [
-	{ companyId: 'CMP-001', companyName: 'PT CONTOH SATU', name: 'Klinik IHC Contoh Satu' },
-	{ companyId: 'CMP-002', companyName: 'PT CONTOH DUA', name: 'Klinik IHC Contoh Dua' }
+	{
+		companyId: 'CMP-001',
+		companyName: 'PT CONTOH SATU',
+		name: 'Klinik IHC Contoh Satu',
+		code: 'CMP001'
+	},
+	{
+		companyId: 'CMP-002',
+		companyName: 'PT CONTOH DUA',
+		name: 'Klinik IHC Contoh Dua',
+		code: 'CMP002'
+	}
 ] as const;
 
 const [SATU, DUA] = SEED_CLINICS.map((clinic) => clinic.companyId);
