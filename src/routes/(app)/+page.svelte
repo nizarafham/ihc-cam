@@ -57,7 +57,7 @@
 	{#if data.clinic}
 		<Card.Root>
 			<Card.Header>
-				<Card.Title>Ringkasan klinik</Card.Title>
+				<Card.Title>Ringkasan IHC</Card.Title>
 			</Card.Header>
 			<Card.Content class="grid gap-4 sm:grid-cols-2">
 				{#each clinicTiles as tile (tile.label)}

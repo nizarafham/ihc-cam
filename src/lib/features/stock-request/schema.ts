@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ihcFilterSchema, readListQuery } from '#lib/list-query.ts';
 import {
 	REQUEST_MAX_ITEMS,
 	REVIEW_DECISION,
@@ -19,7 +20,7 @@ export const requestLineSchema = z.object({
 });
 
 export const stockRequestSchema = z.object({
-	locationId: z.number().int().positive({ error: 'Pilih klinik.' }),
+	locationId: z.number().int().positive({ error: 'Pilih IHC.' }),
 	note: z.string().trim().max(500).default(''),
 	lines: z
 		.array(requestLineSchema)
@@ -65,8 +66,22 @@ export const requestListQuerySchema = z.object({
 	status: z
 		.enum(STOCK_REQUEST_STATUSES as [StockRequestStatus, ...StockRequestStatus[]])
 		.optional()
-		.catch(undefined)
+		.catch(undefined),
+	cari: z.string().trim().max(100).default('').catch(''),
+	ihc: ihcFilterSchema
 });
+
+// Dipakai daftar, ekspor Excel, dan cetak, supaya ketiganya memuat baris yang sama.
+// Field query memakai .catch, jadi parse tidak pernah gagal.
+export function readRequestListQuery(params: URLSearchParams) {
+	const query = requestListQuerySchema.parse(Object.fromEntries(params));
+	return {
+		...readListQuery(params, undefined, { allowAll: true }),
+		status: query.status ?? null,
+		search: query.cari,
+		companyId: query.ihc
+	};
+}
 
 export type StockRequestInput = z.infer<typeof stockRequestSchema>;
 export type ReviewInput = z.infer<typeof reviewSchema>;

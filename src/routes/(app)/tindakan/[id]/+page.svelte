@@ -103,7 +103,7 @@
 					{:else}
 						<Table.Row>
 							<Table.Cell colspan={5} class="text-muted-foreground">
-								Belum ada klinik aktif.
+								Belum ada IHC aktif.
 							</Table.Cell>
 						</Table.Row>
 					{/each}

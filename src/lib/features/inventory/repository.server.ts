@@ -14,6 +14,7 @@ import {
 	inventoryItems,
 	inventoryLedger,
 	inventoryLocations,
+	itemPhotos,
 	purchaseReceipts,
 	stockMinimums,
 	stockRequests,
@@ -25,8 +26,10 @@ import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
 import {
 	LOCATION_KIND,
 	REFERENCE_TYPE,
+	STOCK_CONDITION,
 	type LocationKind,
-	type ReferenceType
+	type ReferenceType,
+	type StockCondition
 } from './constants.ts';
 
 export type BalanceKey = { locationId: number; itemId: number; batchId: number };
@@ -57,8 +60,7 @@ const locationColumns = {
 	clinicId: inventoryLocations.clinicId,
 	companyId: clinics.companyId,
 	companyName: clinics.companyName,
-	clinicName: clinics.name,
-	clinicCode: clinics.code
+	clinicName: clinics.name
 };
 
 // companyIds null = semua lokasi (role global). Gudang CAM hanya ikut untuk role global.
@@ -261,7 +263,13 @@ export async function listLocationBatches(db: DbOrTx, locationId: number) {
 		);
 }
 
-export type StockListFilter = { locationId: number; search: string };
+export type StockListFilter = {
+	locationId: number;
+	search: string;
+	condition: StockCondition | null;
+	// Saldo kurang dari angka ini.
+	below: number | null;
+};
 
 const STOCK_ORDER: SortOptions = {
 	no: [
@@ -278,6 +286,25 @@ function stockSearch(search: string): SQL | undefined {
 
 const totalQty = sql<number>`cast(sum(${inventoryBalances.qty}) as signed)`.mapWith(Number);
 
+const minimumOfBalance = and(
+	eq(stockMinimums.locationId, inventoryBalances.locationId),
+	eq(stockMinimums.itemId, inventoryBalances.itemId)
+);
+
+function stockWhere(filter: StockListFilter) {
+	return and(eq(inventoryBalances.locationId, filter.locationId), stockSearch(filter.search));
+}
+
+// Saringan atas saldo total item, jadi masuk HAVING. Item tanpa minimum tidak pernah "di bawah minimum".
+function stockHaving(filter: StockListFilter) {
+	const qty = sql`sum(${inventoryBalances.qty})`;
+	return and(
+		filter.condition === STOCK_CONDITION.LOW ? sql`${qty} < ${stockMinimums.minQty}` : undefined,
+		filter.condition === STOCK_CONDITION.EMPTY ? sql`${qty} <= 0` : undefined,
+		filter.below === null ? undefined : sql`${qty} < ${filter.below}`
+	);
+}
+
 export async function listStock(db: DbOrTx, filter: StockListFilter & ListWindow) {
 	return db
 		.select({
@@ -288,31 +315,40 @@ export async function listStock(db: DbOrTx, filter: StockListFilter & ListWindow
 			isActive: inventoryItems.isActive,
 			baseUnitName: units.name,
 			qty: totalQty,
-			minQty: stockMinimums.minQty
+			minQty: stockMinimums.minQty,
+			photoCreatedAt: itemPhotos.createdAt,
+			photoUpdatedAt: itemPhotos.updatedAt
 		})
 		.from(inventoryBalances)
 		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
 		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
-		.leftJoin(
-			stockMinimums,
-			and(
-				eq(stockMinimums.locationId, inventoryBalances.locationId),
-				eq(stockMinimums.itemId, inventoryBalances.itemId)
-			)
+		.leftJoin(stockMinimums, minimumOfBalance)
+		.leftJoin(itemPhotos, eq(itemPhotos.itemId, inventoryItems.id))
+		.where(stockWhere(filter))
+		.groupBy(
+			inventoryItems.id,
+			units.name,
+			stockMinimums.minQty,
+			itemPhotos.createdAt,
+			itemPhotos.updatedAt
 		)
-		.where(and(eq(inventoryBalances.locationId, filter.locationId), stockSearch(filter.search)))
-		.groupBy(inventoryItems.id, units.name, stockMinimums.minQty)
+		.having(stockHaving(filter))
 		.orderBy(...sortOrder(STOCK_ORDER, filter.sort))
 		.limit(filter.limit)
 		.offset(filter.offset);
 }
 
 export async function countStock(db: DbOrTx, filter: StockListFilter) {
-	const [row] = await db
-		.select({ total: sql<number>`count(distinct ${inventoryBalances.itemId})`.mapWith(Number) })
+	const items = db
+		.select({ itemId: inventoryBalances.itemId })
 		.from(inventoryBalances)
 		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
-		.where(and(eq(inventoryBalances.locationId, filter.locationId), stockSearch(filter.search)));
+		.leftJoin(stockMinimums, minimumOfBalance)
+		.where(stockWhere(filter))
+		.groupBy(inventoryBalances.itemId, stockMinimums.minQty)
+		.having(stockHaving(filter))
+		.as('stock_items');
+	const [row] = await db.select({ total: count() }).from(items);
 	return row?.total ?? 0;
 }
 

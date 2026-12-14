@@ -32,7 +32,14 @@ import {
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { saveAssessment } from './assessment.server.ts';
-import { AUDIT_ACTION, ENCOUNTER_STATUS, FOLLOW_UP_STATUS, OUTCOME } from './constants.ts';
+import {
+	AUDIT_ACTION,
+	ENCOUNTER_STATUS,
+	FOLLOW_UP_STATUS,
+	OUTCOME,
+	TRIAGE,
+	TRIAGE_FILTER_NONE
+} from './constants.ts';
 import { saveSoap } from './examination.server.ts';
 import { cancelFollowUp, listOpenFollowUps } from './follow-up.server.ts';
 import { addAddendum, addProgressNote } from './note.server.ts';
@@ -46,7 +53,9 @@ import {
 	registerAndStartVisit,
 	searchPatientsForVisit,
 	startVisit,
-	transferAndStartVisit
+	transferAndStartVisit,
+	type QueueQuery,
+	type VisitHistoryQuery
 } from './service.server.ts';
 import { finishEncounter, moveEncounter } from './status.server.ts';
 
@@ -56,7 +65,14 @@ vi.mock('#lib/server/db/index.ts', async () => {
 });
 
 const context = { requestId: 'test' };
-const HISTORY_QUERY = { ...TEST_LIST, search: '' };
+const QUEUE_QUERY: QueueQuery = { ...TEST_LIST, status: null, triage: null, companyId: null };
+const HISTORY_QUERY: VisitHistoryQuery = {
+	...TEST_LIST,
+	search: '',
+	status: null,
+	outcome: null,
+	companyId: null
+};
 
 function patientInput(companyId: string, overrides: Record<string, unknown> = {}) {
 	return patientSchema.parse({
@@ -89,7 +105,7 @@ const SOAP = soapSchema.parse({
 const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Boleh kembali bekerja', dueOn: '' };
 
 async function setup(tx: Tx, companyId = 'CMP-ENC', patient: Record<string, unknown> = {}) {
-	const clinic = await insertTestClinic(tx, companyId);
+	await insertTestClinic(tx, companyId);
 	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
 	const doctor = await insertTestActor(tx, ROLE.CLINIC_STAFF, companyId);
 	const { id: encounterId, number } = await registerAndStartVisit(
@@ -97,7 +113,7 @@ async function setup(tx: Tx, companyId = 'CMP-ENC', patient: Record<string, unkn
 		patientInput(companyId, patient),
 		context
 	);
-	return { companyId, clinicCode: clinic.code, nurse, doctor, encounterId, number };
+	return { companyId, nurse, doctor, encounterId, number };
 }
 
 function move(actor: Actor, encounterId: number, to: Parameters<typeof moveEncounter>[2]['to']) {
@@ -117,18 +133,18 @@ async function detail(actor: Actor, encounterId: number) {
 }
 
 describe('nomor kunjungan (D-79)', () => {
-	it('memakai kode klinik dan tanggal Jakarta, berurutan per klinik per hari', async () => {
+	it('memakai ID perusahaan dan tanggal Jakarta, berurutan per IHC per hari (D-79, D-80)', async () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
 			const today = todayInJakarta().replaceAll('-', '');
-			expect(s.number).toBe(`KJ-${s.clinicCode}-${today}-0001`);
+			expect(s.number).toBe(`KJ-CMP-ENC-${today}-0001`);
 
 			const second = await registerAndStartVisit(
 				s.nurse,
 				patientInput(s.companyId, { employeeNumber: 'EMP-NOMOR', name: 'PASIEN NOMOR' }),
 				context
 			);
-			expect(second.number).toBe(`KJ-${s.clinicCode}-${today}-0002`);
+			expect(second.number).toBe(`KJ-CMP-ENC-${today}-0002`);
 			expect(await findEncounterId(second.number)).toBe(second.id);
 			await expect(findEncounterId('KJ-TIDAK-ADA')).rejects.toThrow(NotFoundError);
 		});
@@ -482,7 +498,7 @@ describe('data pasien (D-59)', () => {
 			const guest = (name: string) => patientInput('CMP-ENC2', { employeeNumber: '', name });
 			await registerAndStartVisit(other.nurse, guest('TAMU SATU'), context);
 			await registerAndStartVisit(other.nurse, guest('TAMU DUA'), context);
-			expect((await listQueue(other.nurse, TEST_LIST)).total).toBe(3);
+			expect((await listQueue(other.nurse, QUEUE_QUERY)).total).toBe(3);
 		});
 	});
 
@@ -565,7 +581,7 @@ describe('pasien pindah perusahaan (D-70)', () => {
 			const s = await setupMove(tx);
 			await expect(
 				transferAndStartVisit(s.newNurse, s.patientId, moved(), context)
-			).rejects.toThrow(/klinik sebelumnya/);
+			).rejects.toThrow(/IHC sebelumnya/);
 			expect((await getPatient(s.nurse, s.patientId, context)).companyId).toBe('CMP-ENC');
 
 			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
@@ -606,7 +622,7 @@ describe('akses (ERR-17, AC-36)', () => {
 			await expect(
 				startVisit(outsider, { patientId: encounter.patientId }, context)
 			).rejects.toThrow(NotFoundError);
-			expect((await listQueue(outsider, TEST_LIST)).total).toBe(0);
+			expect((await listQueue(outsider, QUEUE_QUERY)).total).toBe(0);
 			expect(await searchPatientsForVisit(outsider, 'EMP-T1')).toEqual([]);
 			await expect(
 				registerAndStartVisit(outsider, patientInput(s.companyId), context)
@@ -665,8 +681,47 @@ describe('daftar kunjungan', () => {
 			const urgent = patientInput(s.companyId, { employeeNumber: 'EMP-T2', name: 'GAWAT' });
 			const { id: urgentId } = await registerAndStartVisit(s.nurse, urgent, context);
 			await saveAssessment(s.nurse, urgentId, { ...ASSESSMENT, triage: 'RED' }, context);
-			const { encounters } = await listQueue(s.nurse, TEST_LIST);
+			const { encounters } = await listQueue(s.nurse, QUEUE_QUERY);
 			expect(encounters.map((row) => row.id)).toEqual([urgentId, s.encounterId]);
+		});
+	});
+
+	it('antrean disaring per triase, status, dan IHC', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await saveAssessment(s.nurse, s.encounterId, ASSESSMENT, context);
+			const urgent = patientInput(s.companyId, { employeeNumber: 'EMP-T2', name: 'GAWAT' });
+			const { id: urgentId } = await registerAndStartVisit(s.nurse, urgent, context);
+			await saveAssessment(s.nurse, urgentId, { ...ASSESSMENT, triage: 'RED' }, context);
+			const fresh = patientInput(s.companyId, { employeeNumber: 'EMP-T3', name: 'BARU DATANG' });
+			const { id: freshId } = await registerAndStartVisit(s.nurse, fresh, context);
+			const idsOf = async (query: Partial<typeof QUEUE_QUERY>) =>
+				(await listQueue(s.nurse, { ...QUEUE_QUERY, ...query })).encounters.map((row) => row.id);
+			const totalOf = async (query: Partial<typeof QUEUE_QUERY>) =>
+				(await listQueue(s.nurse, { ...QUEUE_QUERY, ...query })).total;
+
+			expect(await idsOf({ triage: TRIAGE.RED })).toEqual([urgentId]);
+			expect(await idsOf({ triage: TRIAGE_FILTER_NONE })).toEqual([freshId]);
+			expect(await totalOf({ triage: TRIAGE_FILTER_NONE })).toBe(1);
+			expect(await totalOf({ status: ENCOUNTER_STATUS.IN_NURSING })).toBe(3);
+			expect(await totalOf({ status: ENCOUNTER_STATUS.WAITING_DOCTOR })).toBe(0);
+			expect(await totalOf({ companyId: s.companyId })).toBe(3);
+			expect(await totalOf({ companyId: 'CMP-LAIN' })).toBe(0);
+		});
+	});
+
+	it('riwayat disaring per status, hasil, dan IHC', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+			const totalOf = async (query: Partial<typeof HISTORY_QUERY>) =>
+				(await listVisitHistory(s.nurse, { ...HISTORY_QUERY, ...query })).total;
+
+			expect(await totalOf({ status: ENCOUNTER_STATUS.FINISHED })).toBe(1);
+			expect(await totalOf({ status: ENCOUNTER_STATUS.CANCELLED })).toBe(0);
+			expect(await totalOf({ outcome: OUTCOME.DISCHARGED })).toBe(1);
+			expect(await totalOf({ outcome: OUTCOME.REFERRED })).toBe(0);
+			expect(await totalOf({ companyId: 'CMP-LAIN' })).toBe(0);
 		});
 	});
 
@@ -688,7 +743,7 @@ describe('daftar kunjungan', () => {
 		await withRollback(async (tx) => {
 			const s = await setup(tx);
 			const { encounter } = await detail(s.nurse, s.encounterId);
-			const queue = () => listQueue(s.nurse, TEST_LIST);
+			const queue = () => listQueue(s.nurse, QUEUE_QUERY);
 			const history = () => listVisitHistory(s.nurse, HISTORY_QUERY);
 			const patientVisits = () => listPatientVisits(s.nurse, encounter.patientId, TEST_LIST);
 

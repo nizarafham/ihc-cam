@@ -4,7 +4,7 @@ import { listWindow } from '#lib/list-query.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { isDuplicateKeyError } from '#lib/server/db/errors.ts';
 import { clinics, userRoles } from '#lib/server/db/schema/index.ts';
-import { TEST_LIST, testClinicCode } from '#lib/server/db/test/fixtures.ts';
+import { TEST_LIST } from '#lib/server/db/test/fixtures.ts';
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { ROLE, type Role } from './constants.ts';
 import * as repository from './repository.server.ts';
@@ -54,7 +54,7 @@ describe('kolom pelaku (D-77)', () => {
 			]);
 			const clinicId = await repository.insertClinic(
 				tx,
-				{ companyId: A, companyName: 'PT UJI', name: 'Klinik Uji', code: testClinicCode() },
+				{ companyId: A, companyName: 'PT UJI', name: 'Klinik Uji' },
 				creatorId
 			);
 			await repository.setClinicActive(tx, clinicId, false, editorId);
@@ -154,14 +154,12 @@ describe('constraint', () => {
 	it('satu perusahaan hanya punya satu klinik (D-44)', async () => {
 		await withRollback(async (tx) => {
 			const clinic = { companyId: A, companyName: 'PT UJI', name: 'Klinik Uji' };
-			await repository.insertClinic(tx, { ...clinic, code: testClinicCode() }, null);
+			await repository.insertClinic(tx, { ...clinic }, null);
 
-			const duplicate = repository
-				.insertClinic(tx, { ...clinic, code: testClinicCode() }, null)
-				.then(
-					() => null,
-					(cause: unknown) => cause
-				);
+			const duplicate = repository.insertClinic(tx, { ...clinic }, null).then(
+				() => null,
+				(cause: unknown) => cause
+			);
 
 			expect(isDuplicateKeyError(await duplicate)).toBe(true);
 		});

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import logo from '#lib/assets/logo-ihc-warna-kecil.png';
 	import { superForm } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -26,7 +27,7 @@
 <main class="flex min-h-svh items-center justify-center bg-muted p-6">
 	<Card.Root class="w-full max-w-sm">
 		<Card.Header>
-			<Card.Title>Aplikasi IHC</Card.Title>
+			<img src={logo} alt="Aplikasi IHC" class="mx-auto size-20" />
 		</Card.Header>
 		<Card.Content>
 			<form method="POST" action="?/masuk" class="space-y-4" use:enhance>

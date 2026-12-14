@@ -137,11 +137,17 @@ function audit(
 
 // ---- Baca
 
+export type RequestListQuery = ListQuery & {
+	status: StockRequestStatus | null;
+	search: string;
+	companyId: string | null;
+};
+
 export async function listRequests(
 	actor: Actor,
-	{ status, range, paging }: ListQuery & { status: StockRequestStatus | null }
+	{ status, search, companyId, range, paging }: RequestListQuery
 ) {
-	const filter = { visibility: await visibilityOf(actor), status, range };
+	const filter = { visibility: await visibilityOf(actor), status, search, companyId, range };
 	const [requests, total] = await Promise.all([
 		repository.listRequests(db, { ...filter, ...listWindow(paging) }),
 		repository.countRequests(db, filter)
@@ -230,7 +236,7 @@ export async function createRequest(
 	return db.transaction(async (tx) => {
 		const location = await findAccessibleLocation(tx, actor.grants, input.locationId);
 		if (location.kind !== LOCATION_KIND.CLINIC || !location.companyId) {
-			throw new ValidationError('Permintaan stok hanya untuk klinik.');
+			throw new ValidationError('Permintaan stok hanya untuk IHC.');
 		}
 		const lines = await resolveUnitLines(tx, input.lines);
 		if (new Set(lines.map((line) => line.item.id)).size !== lines.length) {

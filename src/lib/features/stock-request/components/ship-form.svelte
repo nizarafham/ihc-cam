@@ -41,7 +41,7 @@
 			dataType: 'json',
 			validators: zod4Client(shipSchema),
 			confirm: {
-				title: 'Kirim barang ke klinik?',
+				title: 'Kirim barang ke IHC?',
 				description: 'Stok gudang langsung berkurang.',
 				label: 'Kirim'
 			}
@@ -166,6 +166,6 @@
 	</div>
 
 	<Button type="submit" disabled={$submitting}>
-		{$submitting ? 'Mengirim...' : 'Kirim ke klinik'}
+		{$submitting ? 'Mengirim...' : 'Kirim ke IHC'}
 	</Button>
 </form>

@@ -29,7 +29,9 @@ import {
 	ENCOUNTER_STATUS,
 	ENDED_STATUSES,
 	FOLLOW_UP_STATUS,
-	type Outcome
+	type EncounterStatus,
+	type Outcome,
+	type TriageFilter
 } from './constants.ts';
 import { visitDurations } from './durations.ts';
 import { cancelFollowUpsOnTransfer, completeFollowUp } from './follow-up.server.ts';
@@ -50,7 +52,7 @@ async function startFor(
 	context: RequestContext,
 	followUpId?: number
 ): Promise<CreatedDocument> {
-	if (!patient.clinicIsActive) throw new ValidationError('Klinik ini sudah nonaktif.');
+	if (!patient.clinicIsActive) throw new ValidationError('IHC ini sudah nonaktif.');
 	const active = await repository.findEncounterOfPatient(tx, patient.id, ACTIVE_STATUSES);
 	if (active) {
 		throw new ConflictError(
@@ -58,7 +60,7 @@ async function startFor(
 		);
 	}
 	const now = new Date();
-	const number = await nextDocumentNumber(tx, DOCUMENT_PREFIX.ENCOUNTER, patient.clinicCode, now);
+	const number = await nextDocumentNumber(tx, DOCUMENT_PREFIX.ENCOUNTER, patient.companyId, now);
 	const encounterId = await repository.insertEncounter(tx, {
 		number,
 		patientId: patient.id,
@@ -125,7 +127,7 @@ export async function transferAndStartVisit(
 		const patient = await transferPatient(tx, actor, patientId, input, context);
 		if (await repository.findEncounterOfPatient(tx, patientId, ACTIVE_STATUSES)) {
 			throw new ConflictError(
-				`${patient.name} masih punya kunjungan yang berjalan di klinik sebelumnya. Minta klinik itu menyelesaikannya dulu.`
+				`${patient.name} masih punya kunjungan yang berjalan di IHC sebelumnya. Minta IHC itu menyelesaikannya dulu.`
 			);
 		}
 		await cancelFollowUpsOnTransfer(tx, actor, patientId, context);
@@ -149,8 +151,18 @@ export async function searchPatientsForVisit(actor: Actor, search: string) {
 
 // ---- Baca
 
-export async function listQueue(actor: Actor, { range, paging }: ListQuery) {
-	const filter = { ...companyScope(actor), statuses: ACTIVE_STATUSES, range };
+export type QueueQuery = ListQuery & {
+	status: EncounterStatus | null;
+	triage: TriageFilter | null;
+	companyId: string | null;
+};
+
+export async function listQueue(
+	actor: Actor,
+	{ status, triage, companyId, range, paging }: QueueQuery
+) {
+	const statuses = status ? [status] : ACTIVE_STATUSES;
+	const filter = { ...companyScope(actor), statuses, companyId, triage, range };
 	const [encounters, total] = await Promise.all([
 		repository.listEncountersByStatus(db, { ...filter, ...listWindow(paging) }),
 		repository.countEncountersByStatus(db, filter)
@@ -158,12 +170,27 @@ export async function listQueue(actor: Actor, { range, paging }: ListQuery) {
 	return { encounters, total };
 }
 
+export type VisitHistoryQuery = ListQuery & {
+	search: string;
+	status: EncounterStatus | null;
+	outcome: Outcome | null;
+	companyId: string | null;
+};
+
 export async function listVisitHistory(
 	actor: Actor,
-	{ search, range, paging }: ListQuery & { search: string }
+	{ search, status, outcome, companyId, range, paging }: VisitHistoryQuery
 ) {
 	return pageOfHistory(
-		{ ...companyScope(actor), statuses: ENDED_STATUSES, patientId: null, search, range },
+		{
+			...companyScope(actor),
+			statuses: status ? [status] : ENDED_STATUSES,
+			patientId: null,
+			companyId,
+			outcome,
+			search,
+			range
+		},
 		paging
 	);
 }
@@ -179,6 +206,8 @@ export async function listVisitOutcomes(
 			...companyScope(actor),
 			statuses: [ENCOUNTER_STATUS.FINISHED],
 			patientId: null,
+			companyId: null,
+			outcome: null,
 			search,
 			range
 		},
@@ -210,6 +239,8 @@ export async function listPatientVisits(
 			companyIds: null,
 			statuses: [...ACTIVE_STATUSES, ...ENDED_STATUSES],
 			patientId,
+			companyId: null,
+			outcome: null,
 			search: '',
 			range
 		},

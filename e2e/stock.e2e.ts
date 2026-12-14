@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { dummyMedication, dummyPhone } from './dummy.ts';
 import { confirm, login, notice, open } from './session.ts';
 
 const PHARMACIST = 'farmasi.cam@ihc.test';
@@ -17,7 +18,7 @@ async function readStock(page: Page, code: string): Promise<number> {
 	await expect(page.getByRole('heading', { name: 'Stok', exact: true })).toBeVisible();
 	const row = page.getByRole('row').filter({ hasText: code });
 	if ((await row.count()) === 0) return 0;
-	const saldo = await row.getByRole('cell').nth(2).locator('p').first().innerText();
+	const saldo = await row.getByRole('cell').nth(3).locator('p').first().innerText();
 	return Number(saldo.replace(/\D/g, ''));
 }
 
@@ -59,7 +60,7 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await nurse.getByRole('button', { name: 'Ajukan permintaan' }).click();
 	await confirm(nurse, 'Ajukan');
 	await expect(
-		nurse.getByRole('heading', { name: /^Permintaan PS-CMP001-\d{8}-\d{4,} / })
+		nurse.getByRole('heading', { name: /^Permintaan PS-CMP-001-\d{8}-\d{4,} / })
 	).toBeVisible();
 	requestPath = new URL(nurse.url()).pathname;
 
@@ -71,13 +72,13 @@ test('terima barang, setujui sebagian, kirim, lalu terima kurang (AC-INV-03, AC-
 	await expect(pharmacist.getByText('Alasan wajib diisi jika permintaan ditolak')).toBeVisible();
 	await expect(pharmacist.getByRole('heading', { name: /Diajukan$/ })).toBeVisible();
 
-	await pharmacist.getByLabel(/^Alasan/).fill('Stok gudang dibagi ke klinik lain');
+	await pharmacist.getByLabel(/^Alasan/).fill('Stok gudang dibagi ke IHC lain');
 	await pharmacist.getByRole('button', { name: 'Setujui' }).click();
 	await confirm(pharmacist, 'Setujui');
 	await expect(pharmacist.getByRole('heading', { name: /Disetujui$/ })).toBeVisible();
 
 	// Usulan FEFO sudah 10 dari satu-satunya batch, jadi langsung dikirim tanpa alasan.
-	await pharmacist.getByRole('button', { name: 'Kirim ke klinik' }).click();
+	await pharmacist.getByRole('button', { name: 'Kirim ke IHC' }).click();
 	await confirm(pharmacist, 'Kirim');
 	await expect(pharmacist.getByRole('heading', { name: /Dikirim$/ })).toBeVisible();
 
@@ -114,7 +115,7 @@ test('Purchasing melihat penerimaan dan surat jalan tanpa tombol aksi (D-49, D-5
 	await page.goto(requestPath);
 	await expect(page.getByRole('heading', { name: /Diterima$/ })).toBeVisible();
 	await expect(
-		page.getByRole('button', { name: /^(Setujui|Tolak|Kirim ke klinik|Konfirmasi terima)$/ })
+		page.getByRole('button', { name: /^(Setujui|Tolak|Kirim ke IHC|Konfirmasi terima)$/ })
 	).toHaveCount(0);
 	await page.getByRole('link', { name: 'PDF Surat Jalan' }).click();
 	await expect(page.getByRole('heading', { name: 'Surat Jalan' })).toBeVisible();
@@ -143,7 +144,7 @@ test('form edit menampilkan nilai baru setelah disimpan, bukan nilai lama', asyn
 	await row.getByRole('button', { name: 'Edit' }).click();
 	const dialog = page.getByRole('dialog');
 	const phone = page.getByLabel('Telepon');
-	const value = `021-${Date.now()}`;
+	const value = dummyPhone();
 	await phone.fill(value);
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
 	await confirm(page, 'Simpan');
@@ -194,7 +195,7 @@ test('tabel harga per perusahaan bisa dicari tanpa mengubah tabel stok minimum',
 	await page.waitForLoadState('networkidle');
 
 	await page.getByRole('button', { name: 'Filter perusahaan' }).click();
-	await page.getByLabel('Nama perusahaan atau klinik').fill('DUA');
+	await page.getByLabel('Nama perusahaan atau IHC').fill('DUA');
 	await page.getByRole('button', { name: 'Terapkan' }).click();
 
 	await expect(page).toHaveURL(/harga\.cari=DUA/);
@@ -230,12 +231,12 @@ async function noisyPng(page: Page): Promise<Buffer> {
 	return Buffer.from(base64, 'base64');
 }
 
-test('foto obat/BHP dikompres sampai maksimal 200 KB dan tampil di daftar (D-78)', async ({
-	page
+test('foto obat/BHP dikompres sampai maksimal 200 KB, tampil di daftar, dan bisa diperbesar (D-78)', async ({
+	page,
+	browser
 }) => {
 	await login(page, PHARMACIST);
-	const code = `FOTO-${Date.now() % 1_000_000}`;
-	const name = `Obat foto ${code}`;
+	const { code, name } = dummyMedication();
 	await open(page, '/obat/baru');
 	await page.getByLabel('Kode').fill(code);
 	await page.getByLabel('Nama', { exact: true }).fill(name);
@@ -261,20 +262,28 @@ test('foto obat/BHP dikompres sampai maksimal 200 KB dan tampil di daftar (D-78)
 	// Toast "Item ditambahkan." bisa masih tampil, jadi dicari toast fotonya saja.
 	await expect(notice(page, 'success').filter({ hasText: 'Foto disimpan.' })).toBeVisible();
 
-	const photo = page.getByRole('img', { name: `Foto ${name}` });
+	await page.getByRole('button', { name: `Lihat foto ${name}` }).click();
+	const photo = page.getByRole('dialog', { name }).getByRole('img', { name: `Foto ${name}` });
 	await expect
 		.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
 		.toBeGreaterThan(0);
-	const src = await photo.getAttribute('src');
-	const stored = await page.request.get(new URL(src ?? '', page.url()).href);
+	const src = new URL((await photo.getAttribute('src')) ?? '', page.url()).href;
+	const stored = await page.request.get(src);
 	expect(stored.headers()['content-type']).toBe('image/jpeg');
 	expect((await stored.body()).length).toBeLessThanOrEqual(200 * 1024);
 
+	// Foto juga tampil di daftar Stok, jadi perawat IHC ikut boleh membukanya.
+	const nurse = await browser.newPage();
+	await login(nurse, CLINIC_STAFF);
+	expect((await nurse.request.get(src)).status()).toBe(200);
+
 	await page.goto(`/obat?cari=${code}`);
+	await page
+		.getByRole('row')
+		.filter({ hasText: code })
+		.getByRole('button', { name: `Lihat foto ${name}` })
+		.click();
 	await expect(
-		page
-			.getByRole('row')
-			.filter({ hasText: code })
-			.getByRole('img', { name: `Foto ${name}` })
+		page.getByRole('dialog', { name }).getByRole('img', { name: `Foto ${name}` })
 	).toBeVisible();
 });

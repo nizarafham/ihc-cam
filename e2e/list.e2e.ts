@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { login, open } from './session.ts';
 
@@ -79,4 +80,84 @@ test('kolom tanggal menyaring dan mengurutkan dari kepala tabel', async ({ page 
 	await expect(page.getByText('Tidak ada yang cocok')).toBeVisible();
 	await page.getByRole('link', { name: 'Hapus filter' }).click();
 	await expect(numbers(page).first()).toHaveText('1');
+});
+
+async function applyFilter(page: Page, choose: (page: Page) => Promise<void>) {
+	await page.getByRole('button', { name: 'Filter' }).click();
+	await choose(page);
+	await page.getByRole('button', { name: 'Terapkan' }).click();
+}
+
+async function pick(page: Page, label: string, option: string) {
+	await page.getByLabel(label, { exact: true }).click();
+	await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+test('antrean disaring per triase dan status, riwayat per hasil', async ({ page }) => {
+	await login(page, 'perawat.satu@ihc.test');
+	await open(page, '/kunjungan');
+	await applyFilter(page, async () => {
+		await pick(page, 'Triase', 'Merah (gawat)');
+		await pick(page, 'Status', 'Menunggu dokter');
+	});
+	await expect(page).toHaveURL(/triase=RED/);
+	await expect(page).toHaveURL(/status=WAITING_DOCTOR/);
+	await expect(page.getByRole('button', { name: 'Filter, 2 aktif' })).toBeVisible();
+
+	await open(page, '/kunjungan/riwayat');
+	await applyFilter(page, () => pick(page, 'Hasil', 'Pulang'));
+	await expect(page).toHaveURL(/hasil=DISCHARGED/);
+	const outcomes = page.locator('tbody tr td:nth-child(7)');
+	for (const outcome of await outcomes.allInnerTexts()) expect(outcome).toContain('Pulang');
+});
+
+test('stok disaring per kondisi dan saldo kurang dari angka tertentu', async ({ page }) => {
+	await login(page, 'farmasi.cam@ihc.test');
+	await open(page, '/stok');
+	await applyFilter(page, async () => {
+		await pick(page, 'Kondisi stok', 'Habis');
+		await page.getByLabel('Saldo kurang dari (satuan dasar)').fill('1');
+	});
+	await expect(page).toHaveURL(/kondisi=habis/);
+	await expect(page).toHaveURL(/kurang=1/);
+	const balances = page.locator('tbody tr td:nth-child(4)');
+	for (const balance of await balances.allInnerTexts()) expect(balance).toMatch(/^0 /);
+});
+
+test('permintaan stok: IHC dipilih lewat filter, Excel dan PDF berisi baris yang tampil (D-81)', async ({
+	page
+}) => {
+	await login(page, 'farmasi.cam@ihc.test');
+	await open(page, '/stok/permintaan?tampil=5');
+	await applyFilter(page, () => pick(page, 'IHC', 'IHC Contoh Satu'));
+	await expect(page).toHaveURL(/ihc=CMP-001/);
+	const shown = await page.locator('tbody tr td:nth-child(2)').allInnerTexts();
+	expect(shown.length).toBeGreaterThan(0);
+	for (const number of shown) expect(number).toMatch(/^PS-CMP-001-/);
+
+	const main = page.getByRole('main');
+	const download = page.waitForEvent('download');
+	await main.getByRole('link', { name: 'Excel' }).click();
+	const file = await download;
+	expect(file.suggestedFilename()).toMatch(/^permintaan-stok-\d{4}-\d{2}-\d{2}\.xlsx$/);
+	// File .xlsx adalah arsip zip.
+	expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe('PK');
+
+	// Dialog cetak diganti penanda, supaya test tidak menunggu dialog browser.
+	await page.evaluate(() => {
+		window.print = () => document.body.setAttribute('data-printed', 'true');
+	});
+	// Tombol PDF di judul halaman ada sebelum tombol PDF surat jalan di tiap baris.
+	await main.getByRole('link', { name: 'PDF' }).first().click();
+	await expect(page).toHaveURL(/\/stok\/permintaan\/cetak\?.*ihc=CMP-001/);
+	await expect(page.locator('body')).toHaveAttribute('data-printed', 'true');
+	await expect(page.getByText('IHC Contoh Satu', { exact: true }).first()).toBeVisible();
+	await expect(page.locator('tbody tr td:nth-child(2)')).toHaveText(shown);
+
+	await main.getByRole('link', { name: 'Permintaan Stok' }).click();
+	await page.getByLabel('Baris per halaman').click();
+	await page.getByRole('option', { name: 'Semua' }).click();
+	await expect(page).toHaveURL(/tampil=semua/);
+	await expect(page.getByLabel('Baris per halaman')).toHaveText('Semua');
+	expect(await page.locator('tbody tr').count()).toBeGreaterThanOrEqual(shown.length);
 });

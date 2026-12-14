@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import FileSpreadsheetIcon from '@lucide/svelte/icons/file-spreadsheet';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
+	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
@@ -12,6 +15,7 @@
 	import ViewButton from '#lib/components/shared/view-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import IhcFilter from '#lib/features/account/components/ihc-filter.svelte';
 	import RequestStatusBadge from '#lib/features/stock-request/components/request-status-badge.svelte';
 	import {
 		REQUESTER_ROLES,
@@ -21,7 +25,7 @@
 		type StockRequestStatus
 	} from '#lib/features/stock-request/constants.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
-	import { SORT_BY } from '#lib/list-query.ts';
+	import { IHC_PARAM, SORT_BY } from '#lib/list-query.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -29,6 +33,9 @@
 
 	const canRequest = $derived(REQUESTER_ROLES.some((role) => data.roles.includes(role)));
 	const sort = $derived(data.paging.sort);
+	// Ekspor memakai query yang sama dengan daftar, jadi isinya sama dengan yang tampil (D-81).
+	const excelHref = $derived(`${resolve('/(app)/stok/permintaan/excel')}${page.url.search}`);
+	const printHref = $derived(`${resolve('/(app)/stok/permintaan/cetak')}${page.url.search}`);
 	const statusOptions = STOCK_REQUEST_STATUSES.map((status) => ({
 		value: status,
 		label: STOCK_REQUEST_STATUS_LABEL[status]
@@ -47,20 +54,32 @@
 				Buat Permintaan
 			</Button>
 		{/if}
-		<FilterMenu fields={['status']}>
+		{#if data.total > 0}
+			<Button href={excelHref} variant="secondary" download>
+				<FileSpreadsheetIcon />
+				Excel
+			</Button>
+			<Button href={printHref} variant="secondary">
+				<PrinterIcon />
+				PDF
+			</Button>
+		{/if}
+		<FilterMenu fields={['cari', 'status', IHC_PARAM]}>
+			<FilterSearch label="Nomor permintaan" />
 			<FilterSelect name="status" label="Status" options={statusOptions} allLabel="Semua status" />
+			<IhcFilter companies={data.companies} />
 		</FilterMenu>
 	</PageHeader>
 
 	{#if data.total === 0}
 		<EmptyState title="Belum ada permintaan" />
 	{:else}
-		<ListTable total={data.total} paging={data.paging}>
+		<ListTable total={data.total} paging={data.paging} allowAll>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
 					<Table.Head>Nomor permintaan</Table.Head>
-					<Table.Head>Klinik</Table.Head>
+					<Table.Head>IHC</Table.Head>
 					<DateHead label="Diajukan" {sort} />
 					<Table.Head>Jumlah item</Table.Head>
 					<Table.Head>Status</Table.Head>

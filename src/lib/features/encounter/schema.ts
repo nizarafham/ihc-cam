@@ -1,11 +1,16 @@
 import { z } from 'zod';
 import { isoDate, todayInJakarta } from '#lib/dates.ts';
+import { ihcFilterSchema } from '#lib/list-query.ts';
 import {
+	ACTIVE_STATUSES,
 	DIAGNOSIS_KIND,
 	ENCOUNTER_STATUS,
+	ENDED_STATUSES,
 	OUTCOME,
 	TRIAGE,
-	WORK_RELATEDNESS
+	TRIAGE_FILTER_NONE,
+	WORK_RELATEDNESS,
+	type EncounterStatus
 } from './constants.ts';
 import { WORK_STATUS } from './fitness.ts';
 
@@ -143,8 +148,28 @@ export const cancelFollowUpSchema = z.object({
 	reason: z.string().trim().min(1, { error: 'Alasan wajib diisi.' }).max(500)
 });
 
+type StatusList = [EncounterStatus, ...EncounterStatus[]];
+
+export const queueQuerySchema = z.object({
+	triase: z
+		.enum([...Object.values(TRIAGE), TRIAGE_FILTER_NONE])
+		.optional()
+		.catch(undefined),
+	status: z
+		.enum(ACTIVE_STATUSES as StatusList)
+		.optional()
+		.catch(undefined),
+	ihc: ihcFilterSchema
+});
+
 export const visitHistoryQuerySchema = z.object({
-	cari: z.string().trim().max(100).default('').catch('')
+	cari: z.string().trim().max(100).default('').catch(''),
+	status: z
+		.enum(ENDED_STATUSES as StatusList)
+		.optional()
+		.catch(undefined),
+	hasil: z.enum(OUTCOME).optional().catch(undefined),
+	ihc: ihcFilterSchema
 });
 
 export type AssessmentInput = z.infer<typeof assessmentSchema>;

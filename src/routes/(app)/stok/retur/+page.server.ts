@@ -1,3 +1,4 @@
+import { listCompanyOptions } from '#lib/features/account/service.server.ts';
 import { RETURN_VIEWER_ROLES } from '#lib/features/stock-return/constants.ts';
 import { returnListQuerySchema } from '#lib/features/stock-return/schema.ts';
 import { listReturns } from '#lib/features/stock-return/service.server.ts';
@@ -11,8 +12,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	// Field query memakai .catch, jadi parse tidak pernah gagal.
 	const query = returnListQuerySchema.parse(Object.fromEntries(url.searchParams));
 	const list = readListQuery(url.searchParams);
-
-	const result = await listReturns(actor, { status: query.status ?? null, ...list });
+	const [result, companies] = await Promise.all([
+		listReturns(actor, {
+			...list,
+			status: query.status ?? null,
+			search: query.cari,
+			companyId: query.ihc
+		}),
+		listCompanyOptions(actor)
+	]);
 	redirectPastLastPage(url, result.total, list.paging);
-	return { ...result, paging: list.paging };
+	return { ...result, companies, paging: list.paging };
 };

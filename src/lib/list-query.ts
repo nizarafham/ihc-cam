@@ -14,6 +14,20 @@ export const LIST_PARAM = {
 
 export const PAGE_SIZES: readonly number[] = [5, 10, 15, 20];
 const DEFAULT_PAGE_SIZE = 10;
+// Pilihan "Semua" di jumlah baris. Hanya daftar yang memintanya lewat `allowAll` yang menerimanya,
+// supaya daftar besar seperti ledger tidak bisa diminta utuh lewat URL.
+export const PAGE_SIZE_ALL = 'semua';
+export const ALL_ROWS = Number.MAX_SAFE_INTEGER;
+
+// Filter IHC di daftar lintas IHC. Nilainya ID perusahaan; kosong berarti semua IHC.
+export const IHC_PARAM = 'ihc';
+export const ihcFilterSchema = z
+	.string()
+	.trim()
+	.max(64)
+	.optional()
+	.transform((value) => value || null)
+	.catch(null);
 
 export const SORT_DIRECTION = { ASC: 'naik', DESC: 'turun' } as const;
 export type SortDirection = (typeof SORT_DIRECTION)[keyof typeof SORT_DIRECTION];
@@ -66,14 +80,18 @@ export function readSearch(params: QueryParams, prefix: string): string {
 }
 
 // Nilai yang tidak valid diganti nilai bawaan, jadi tidak pernah gagal.
-export function readListQuery(params: QueryParams, prefix?: string): ListQuery {
-	const query = listParamSchema.parse(
-		Object.fromEntries(prefix ? ownParams(params, prefix) : params)
-	);
+export function readListQuery(
+	params: QueryParams,
+	prefix?: string,
+	options: { allowAll?: boolean } = {}
+): ListQuery {
+	const raw = Object.fromEntries(prefix ? ownParams(params, prefix) : params);
+	const query = listParamSchema.parse(raw);
+	const showAll = options.allowAll === true && raw[LIST_PARAM.PAGE_SIZE] === PAGE_SIZE_ALL;
 	return {
 		paging: {
 			page: query.halaman,
-			pageSize: query.tampil,
+			pageSize: showAll ? ALL_ROWS : query.tampil,
 			sort: { by: query.urut, direction: query.arah }
 		},
 		range: { from: query.dari, until: query.sampai }

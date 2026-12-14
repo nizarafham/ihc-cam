@@ -18,8 +18,6 @@ export const clinics = mysqlTable(
 		companyId: varchar({ length: 64 }).notNull().unique(),
 		companyName: varchar({ length: 255 }).notNull(),
 		name: varchar({ length: 255 }).notNull(),
-		// Kode singkat di nomor dokumen (D-79). Tidak diubah, karena sudah tercetak di dokumen lama.
-		code: varchar({ length: 10 }).notNull().unique(),
 		isActive: boolean().notNull().default(true),
 		// NULL untuk klinik dari seed (D-77).
 		createdBy: varchar({ length: 36 }).references(() => user.id),

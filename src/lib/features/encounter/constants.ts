@@ -90,6 +90,10 @@ export const TRIAGE_LABEL: Record<Triage, string> = {
 	RED: 'Merah (gawat)'
 };
 
+// Pilihan filter antrean untuk kunjungan yang belum diases, jadi belum punya triase.
+export const TRIAGE_FILTER_NONE = 'BELUM';
+export type TriageFilter = Triage | typeof TRIAGE_FILTER_NONE;
+
 export const NOTE_KIND = { PROGRESS: 'PROGRESS', ADDENDUM: 'ADDENDUM' } as const;
 
 export type NoteKind = (typeof NOTE_KIND)[keyof typeof NOTE_KIND];

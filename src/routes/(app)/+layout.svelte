@@ -9,7 +9,6 @@
 	import HouseIcon from '@lucide/svelte/icons/house';
 	import IdCardIcon from '@lucide/svelte/icons/id-card';
 	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
-	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import PillIcon from '@lucide/svelte/icons/pill';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
@@ -17,9 +16,11 @@
 	import TruckIcon from '@lucide/svelte/icons/truck';
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import logo from '#lib/assets/logo-ihc-putih-kecil.png';
 	import ConfirmDialog from '#lib/components/shared/confirm-dialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import SidebarAutoClose from '#lib/components/shared/sidebar-auto-close.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import UserMenu from '#lib/features/account/components/user-menu.svelte';
 	import { ROLE, ROLES_MANAGING_USERS, type Role } from '#lib/features/account/constants.ts';
 	import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
 	import { STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
@@ -94,8 +95,8 @@
 			roles: ROLES_MANAGING_USERS
 		},
 		{
-			route: '/(app)/admin/klinik',
-			label: 'Klinik',
+			route: '/(app)/admin/ihc',
+			label: 'IHC',
 			icon: Building2Icon,
 			roles: [ROLE.SUPERADMIN]
 		},
@@ -122,9 +123,13 @@
 </script>
 
 <Sidebar.Provider>
+	<SidebarAutoClose />
 	<Sidebar.Root>
 		<Sidebar.Header>
-			<span class="px-2 py-1 text-sm font-semibold">Aplikasi IHC</span>
+			<a href={resolve('/(app)')} class="flex flex-col items-center gap-1 py-2">
+				<img src={logo} alt="" class="size-12" />
+				<span class="text-sm font-semibold tracking-wide">IHC CAM</span>
+			</a>
 		</Sidebar.Header>
 		<Sidebar.Content>
 			<Sidebar.Group>
@@ -132,7 +137,10 @@
 					<Sidebar.Menu>
 						{#each visibleNav as item (item.route)}
 							<Sidebar.MenuItem>
-								<Sidebar.MenuButton isActive={item.route === activeRoute}>
+								<Sidebar.MenuButton
+									isActive={item.route === activeRoute}
+									class="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground"
+								>
 									{#snippet child({ props })}
 										<a href={resolve(item.route)} {...props}>
 											<item.icon />
@@ -146,23 +154,14 @@
 				</Sidebar.GroupContent>
 			</Sidebar.Group>
 		</Sidebar.Content>
-		<Sidebar.Footer>
-			<div class="px-2 text-sm">
-				<p class="truncate font-medium">{data.user.name}</p>
-				<p class="truncate text-muted-foreground">{data.user.email}</p>
-			</div>
-			<form method="POST" action="/login?/keluar">
-				<Button type="submit" variant="destructive" class="w-full justify-start">
-					<LogOutIcon />
-					Keluar
-				</Button>
-			</form>
-		</Sidebar.Footer>
 	</Sidebar.Root>
 	<!-- min-w-0: tabel yang lebar menggulung di dalam tabelnya, bukan menggeser seluruh halaman. -->
 	<Sidebar.Inset class="min-w-0">
 		<header class="flex h-12 items-center gap-2 border-b px-4 print:hidden">
 			<Sidebar.Trigger />
+			<div class="ml-auto">
+				<UserMenu name={data.user.name} email={data.user.email} />
+			</div>
 		</header>
 		{#if navigating.to}
 			<div class="h-1 w-full animate-pulse bg-primary" role="status" aria-label="Memuat"></div>

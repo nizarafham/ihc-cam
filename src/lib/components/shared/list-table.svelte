@@ -7,13 +7,19 @@
 
 	// Tabel daftar: jumlah baris di kiri atas, nomor halaman di kanan bawah.
 	// `prefix` untuk daftar kedua dan seterusnya di satu halaman (lihat listParam).
-	type Props = { total: number; paging: Paging; prefix?: string; children: Snippet };
+	type Props = {
+		total: number;
+		paging: Paging;
+		prefix?: string;
+		allowAll?: boolean;
+		children: Snippet;
+	};
 
-	let { total, paging, prefix, children }: Props = $props();
+	let { total, paging, prefix, allowAll, children }: Props = $props();
 </script>
 
 <div class="space-y-3">
-	<PageSize {paging} {prefix} />
+	<PageSize {paging} {prefix} {allowAll} />
 	<Table.Root>{@render children()}</Table.Root>
 	<ListPagination {total} {paging} {prefix} />
 </div>

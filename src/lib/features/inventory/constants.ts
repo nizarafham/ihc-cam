@@ -32,7 +32,7 @@ export const LEDGER_TXN_LABEL: Record<LedgerTxnType, string> = {
 	OPENING_BALANCE: 'Stok awal',
 	PURCHASE_RECEIPT: 'Penerimaan barang',
 	ADJUSTMENT: 'Penyesuaian',
-	REQUEST_SHIP_OUT: 'Kirim ke klinik',
+	REQUEST_SHIP_OUT: 'Kirim ke IHC',
 	REQUEST_RECEIVE_IN: 'Terima dari gudang',
 	RETURN_OUT: 'Retur ke gudang',
 	RETURN_IN: 'Terima retur',
@@ -62,6 +62,14 @@ export const REFERENCE_LABEL: Record<ReferenceType, string> = {
 	stock_request: 'Permintaan',
 	stock_return: 'Retur',
 	dispensing: 'Pemberian obat'
+};
+
+// Filter kondisi di halaman stok. Nilainya tampil di URL.
+export const STOCK_CONDITION = { LOW: 'menipis', EMPTY: 'habis' } as const;
+export type StockCondition = (typeof STOCK_CONDITION)[keyof typeof STOCK_CONDITION];
+export const STOCK_CONDITION_LABEL: Record<StockCondition, string> = {
+	menipis: 'Di bawah minimum',
+	habis: 'Habis'
 };
 
 // Farmasi CAM mengelola stok semua lokasi (D-42, D-58).

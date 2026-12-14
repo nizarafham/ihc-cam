@@ -40,7 +40,7 @@
 		<Table.Row>
 			<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
 			<Table.Head>Pasien</Table.Head>
-			<Table.Head>Klinik</Table.Head>
+			<Table.Head>IHC</Table.Head>
 			<DateHead label="Mulai" {sort} />
 			<SortHead label="Selesai" by={SORT_BY.END_DATE} {sort} />
 			<Table.Head>Lama di IHC</Table.Head>

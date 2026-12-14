@@ -199,7 +199,6 @@ const clinicColumns = {
 	companyId: clinics.companyId,
 	companyName: clinics.companyName,
 	name: clinics.name,
-	code: clinics.code,
 	isActive: clinics.isActive
 };
 
@@ -269,11 +268,6 @@ export async function countClinicOptions(db: DbOrTx, filter: ClinicOptionFilter)
 	return row?.total ?? 0;
 }
 
-export async function isClinicCodeTaken(db: DbOrTx, code: string) {
-	const [row] = await db.select({ id: clinics.id }).from(clinics).where(eq(clinics.code, code));
-	return row !== undefined;
-}
-
 export async function findClinicByCompanyId(db: DbOrTx, companyId: string) {
 	const [row] = await db
 		.select({ id: clinics.id, isActive: clinics.isActive })
@@ -306,7 +300,7 @@ export async function findClinicById(db: DbOrTx, clinicId: number) {
 
 export async function insertClinic(
 	db: DbOrTx,
-	values: { companyId: string; companyName: string; name: string; code: string },
+	values: { companyId: string; companyName: string; name: string },
 	createdBy: string | null
 ) {
 	const [row] = await db

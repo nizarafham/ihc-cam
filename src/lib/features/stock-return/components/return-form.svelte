@@ -38,7 +38,7 @@
 			validators: zod4Client(stockReturnSchema),
 			confirm: {
 				title: 'Kirim retur ini?',
-				description: 'Stok klinik langsung berkurang.',
+				description: 'Stok IHC langsung berkurang.',
 				label: 'Kirim retur'
 			},
 			redirectText: 'Retur dikirim.'

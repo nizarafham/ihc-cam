@@ -1,9 +1,10 @@
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, like, sql, type SQL } from 'drizzle-orm';
 import type { DateRange, ListWindow } from '#lib/list-query.ts';
 import { alias } from 'drizzle-orm/mysql-core';
 import { caseById } from '#lib/server/db/case-by-id.ts';
 import type { DbOrTx } from '#lib/server/db/create-db.ts';
 import { timeInRange } from '#lib/server/db/date-range.ts';
+import { containsPattern } from '#lib/server/db/like.ts';
 import {
 	clinics,
 	inventoryBatches,
@@ -21,6 +22,10 @@ import type { StockReturnStatus } from './constants.ts';
 export type ReturnFilter = {
 	locationIds: number[] | null;
 	status: StockReturnStatus | null;
+	// Satu IHC pilihan user, di dalam hak lihatnya.
+	companyId: string | null;
+	// Bagian dari nomor retur.
+	search: string;
 	range: DateRange;
 };
 
@@ -30,10 +35,13 @@ function locationCondition(locationIds: number[] | null): SQL | undefined {
 	return inArray(stockReturns.locationId, locationIds);
 }
 
+// Query yang memakai kondisi ini harus join inventoryLocations dan clinics.
 function listCondition(filter: ReturnFilter) {
 	return and(
 		locationCondition(filter.locationIds),
 		filter.status ? eq(stockReturns.status, filter.status) : undefined,
+		filter.companyId ? eq(clinics.companyId, filter.companyId) : undefined,
+		filter.search ? like(stockReturns.number, containsPattern(filter.search)) : undefined,
 		timeInRange(stockReturns.sentAt, filter.range)
 	);
 }
@@ -73,7 +81,12 @@ export async function listReturns(db: DbOrTx, filter: ReturnFilter & ListWindow)
 }
 
 export async function countReturns(db: DbOrTx, filter: ReturnFilter) {
-	const [row] = await db.select({ total: count() }).from(stockReturns).where(listCondition(filter));
+	const [row] = await db
+		.select({ total: count() })
+		.from(stockReturns)
+		.innerJoin(inventoryLocations, eq(inventoryLocations.id, stockReturns.locationId))
+		.innerJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
+		.where(listCondition(filter));
 	return row?.total ?? 0;
 }
 

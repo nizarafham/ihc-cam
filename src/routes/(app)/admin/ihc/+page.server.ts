@@ -36,13 +36,13 @@ export const actions: Actions = {
 		} catch (cause) {
 			return formFailure(form, cause);
 		}
-		return message(form, 'Klinik ditambahkan.');
+		return message(form, 'IHC ditambahkan.');
 	},
 
 	ubahStatus: async ({ request, locals }) => {
 		const actor = requireRole(locals, ROLE.SUPERADMIN);
 		const input = clinicStatusSchema.safeParse(Object.fromEntries(await request.formData()));
-		if (!input.success) return fail(400, { notice: 'Data klinik tidak valid.' });
+		if (!input.success) return fail(400, { notice: 'Data IHC tidak valid.' });
 
 		try {
 			await setClinicActive(actor, input.data.clinicId, input.data.isActive, {
@@ -51,6 +51,6 @@ export const actions: Actions = {
 		} catch (cause) {
 			return noticeFailure(cause);
 		}
-		return { notice: input.data.isActive ? 'Klinik diaktifkan.' : 'Klinik dinonaktifkan.' };
+		return { notice: input.data.isActive ? 'IHC diaktifkan.' : 'IHC dinonaktifkan.' };
 	}
 };

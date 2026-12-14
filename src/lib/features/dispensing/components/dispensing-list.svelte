@@ -47,7 +47,7 @@
 					label="Batalkan"
 					icon={BanIcon}
 					title="Batalkan pemberian {row.itemName}"
-					description="Stok kembali ke klinik. Catatan ini tetap tersimpan sebagai dibatalkan."
+					description="Stok kembali ke IHC. Catatan ini tetap tersimpan sebagai dibatalkan."
 					action="?/batalObat"
 					fields={{ dispensingId: row.id }}
 					size="sm"

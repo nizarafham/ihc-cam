@@ -17,12 +17,12 @@
 </script>
 
 <svelte:head>
-	<title>Klinik · IHC</title>
+	<title>Daftar IHC · IHC</title>
 </svelte:head>
 
 <div class="mx-auto max-w-5xl space-y-4">
-	<PageHeader title="Klinik IHC">
-		<FormDialog label="Tambah Klinik" icon={PlusIcon} title="Tambah klinik">
+	<PageHeader title="Daftar IHC">
+		<FormDialog label="Tambah IHC" icon={PlusIcon} title="Tambah IHC">
 			{#snippet children(close)}
 				<ClinicForm data={data.form} onDone={close} />
 			{/snippet}
@@ -30,16 +30,15 @@
 	</PageHeader>
 
 	{#if data.total === 0}
-		<EmptyState title="Belum ada klinik" />
+		<EmptyState title="Belum ada IHC" />
 	{:else}
 		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} sort={data.paging.sort} />
 					<Table.Head>ID perusahaan</Table.Head>
-					<Table.Head>Kode</Table.Head>
 					<Table.Head>Perusahaan</Table.Head>
-					<Table.Head>Klinik</Table.Head>
+					<Table.Head>IHC</Table.Head>
 					<Table.Head>Status</Table.Head>
 					<Table.Head>Aksi</Table.Head>
 				</Table.Row>
@@ -49,7 +48,6 @@
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, data.total, data.paging)}</Table.Cell>
 						<Table.Cell class="font-mono text-sm">{clinic.companyId}</Table.Cell>
-						<Table.Cell class="font-mono text-sm">{clinic.code}</Table.Cell>
 						<Table.Cell>{clinic.companyName}</Table.Cell>
 						<Table.Cell>{clinic.name}</Table.Cell>
 						<Table.Cell>

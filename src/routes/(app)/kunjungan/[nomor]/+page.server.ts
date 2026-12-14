@@ -85,7 +85,7 @@ export const actions: Actions = {
 	selesai: formAction('selesai', finishSchema, finishEncounter, 'Kunjungan selesai.'),
 	catatan: formAction('catatan', progressNoteSchema, addProgressNote, 'Catatan ditambahkan.'),
 	addendum: formAction('addendum', addendumSchema, addAddendum, 'Addendum ditambahkan.'),
-	beriObat: formAction('obat', dispenseSchema, dispense, 'Obat dicatat dan stok klinik berkurang.'),
+	beriObat: formAction('obat', dispenseSchema, dispense, 'Obat dicatat dan stok IHC berkurang.'),
 	catatTindakan: formAction(
 		'tindakan',
 		performProcedureSchema,

@@ -120,7 +120,7 @@ async function issueLetter(
 		const number = await nextDocumentNumber(
 			tx,
 			NUMBER_PREFIX[content.type],
-			encounter.clinicCode,
+			encounter.companyId,
 			new Date()
 		);
 		const letterId = await repository.insertLetter(tx, {

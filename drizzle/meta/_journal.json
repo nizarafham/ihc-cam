@@ -85,6 +85,13 @@
       "when": 1797178233639,
       "tag": "0011_nomor_dokumen",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1797225324949,
+      "tag": "0012_kode_ihc_id_perusahaan",
+      "breakpoints": true
     }
   ]
 }

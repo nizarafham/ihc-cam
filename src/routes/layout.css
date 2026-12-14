@@ -34,14 +34,15 @@
 	--chart-4: oklch(0.371 0 0);
 	--chart-5: oklch(0.269 0 0);
 	--radius: 0.625rem;
-	--sidebar: oklch(0.985 0 0);
-	--sidebar-foreground: oklch(0.145 0 0);
-	--sidebar-primary: oklch(0.205 0 0);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.97 0 0);
-	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0.922 0 0);
-	--sidebar-ring: oklch(0.708 0 0);
+	/* Sidebar memakai biru yang sama dengan tombol utama. */
+	--sidebar: var(--primary);
+	--sidebar-foreground: var(--primary-foreground);
+	--sidebar-primary: var(--primary-foreground);
+	--sidebar-primary-foreground: var(--primary);
+	--sidebar-accent: oklch(1 0 0 / 16%);
+	--sidebar-accent-foreground: var(--primary-foreground);
+	--sidebar-border: oklch(1 0 0 / 16%);
+	--sidebar-ring: oklch(1 0 0 / 60%);
 }
 
 .dark {
@@ -145,7 +146,7 @@
 	text-align: center;
 }
 
-/* Surat jalan dicetak tanpa sidebar. Elemen terluar sidebar tidak menerima class, jadi lewat data-slot. */
+/* Halaman cetak tanpa sidebar. Elemen terluar sidebar tidak menerima class, jadi lewat data-slot. */
 @media print {
 	[data-slot='sidebar'] {
 		display: none;

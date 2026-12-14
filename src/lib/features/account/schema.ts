@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { WAREHOUSE_CODE } from '#lib/features/inventory/constants.ts';
 import { ROLE_SCOPE_KIND, ROLES, SCOPE_KIND, type Role } from './constants.ts';
 
 const roleField = z.enum(ROLES as [Role, ...Role[]], { error: 'Pilih role.' });
@@ -39,17 +38,14 @@ export const createUserSchema = z
 export const accessSchema = z.object(accessShape).superRefine(companyRequiredForScopedRole);
 
 export const clinicSchema = z.object({
-	companyId: companyIdField.min(1, { error: 'ID perusahaan wajib diisi.' }),
+	// ID perusahaan ikut di nomor dokumen dan URL (D-80), jadi tanpa spasi dan garis miring.
+	companyId: companyIdField
+		.min(1, { error: 'ID perusahaan wajib diisi.' })
+		.regex(/^[A-Za-z0-9._-]+$/, {
+			error: 'ID perusahaan hanya huruf, angka, titik, garis bawah, atau tanda hubung.'
+		}),
 	companyName: z.string().trim().min(1, { error: 'Nama perusahaan wajib diisi.' }).max(255),
-	name: z.string().trim().min(1, { error: 'Nama klinik wajib diisi.' }).max(255),
-	code: z
-		.string()
-		.trim()
-		.toUpperCase()
-		.regex(/^[A-Z0-9]{2,10}$/, { error: 'Kode 2 sampai 10 huruf atau angka, tanpa spasi.' })
-		.refine((code) => code !== WAREHOUSE_CODE, {
-			error: `Kode ${WAREHOUSE_CODE} dipakai gudang farmasi.`
-		})
+	name: z.string().trim().min(1, { error: 'Nama IHC wajib diisi.' }).max(255)
 });
 
 export const clinicStatusSchema = z.object({

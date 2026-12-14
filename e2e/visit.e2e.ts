@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { dummyPatient, dummyProcedure, type Patient } from './dummy.ts';
 import { confirm, login, notice, open } from './session.ts';
 
 // Dokter dan perawat punya akun sendiri dengan hak yang sama (D-69).
@@ -7,23 +8,11 @@ const DOCTOR_SATU = 'dokter.satu@ihc.test';
 const PHARMACIST = 'farmasi.cam@ihc.test';
 const ADMIN_SATU = 'admin.satu@ihc.test';
 const PIC_SATU = 'pic.satu@ihc.test';
-const CLINIC_SATU = 'Klinik IHC Contoh Satu';
+const CLINIC_SATU = 'IHC Contoh Satu';
 const SUPPLY = { code: 'BHP-002', name: 'Sarung tangan' };
-
-type Patient = { name: string; employeeNumber: string; birthDate: string; sex: string };
 
 // Test memakai stok dan antrean klinik yang sama, jadi berjalan berurutan.
 test.describe.configure({ mode: 'serial' });
-
-function uniquePatient(name: string): Patient {
-	const id = Date.now();
-	return {
-		name: `${name} ${id}`,
-		employeeNumber: `E2E-${id}`,
-		birthDate: '1990-01-15',
-		sex: 'Perempuan'
-	};
-}
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
 
@@ -95,12 +84,22 @@ async function cancelVisit(page: Page) {
 	await expect(page.getByText(/^Dibatalkan,/)).toBeVisible();
 }
 
+// Posisi gulir setelah dua frame, supaya gulir yang dijadwalkan pop-up sudah terjadi.
+function scrollAfterPaint(page: Page) {
+	return page.evaluate(
+		() =>
+			new Promise<number>((done) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => done(window.scrollY)))
+			)
+	);
+}
+
 async function readStock(page: Page): Promise<number> {
 	await page.goto(`/stok?cari=${SUPPLY.code}`);
 	await expect(page.getByRole('heading', { name: 'Stok', exact: true })).toBeVisible();
 	const row = page.getByRole('row').filter({ hasText: SUPPLY.code });
 	if ((await row.count()) === 0) return 0;
-	const saldo = await row.getByRole('cell').nth(2).locator('p').first().innerText();
+	const saldo = await row.getByRole('cell').nth(3).locator('p').first().innerText();
 	return Number(saldo.replace(/\D/g, ''));
 }
 
@@ -127,7 +126,7 @@ test('kunjungan tanpa dokter: biodata, asesmen, obat, selesai, stok berkurang (D
 	await login(staff, STAFF_SATU);
 	const stockBefore = await readStock(staff);
 
-	const patient = uniquePatient('PASIEN TANPA DOKTER');
+	const patient = dummyPatient();
 	await registerVisit(staff, patient);
 
 	// Isian yang belum disimpan menahan tombol selesai.
@@ -137,7 +136,14 @@ test('kunjungan tanpa dokter: biodata, asesmen, obat, selesai, stok berkurang (D
 	await fillAssessment(staff, 'Tangan tergores');
 	await expect(finish).toBeEnabled();
 
-	await staff.getByLabel('Obat atau BHP').click();
+	// Membuka pilihan obat tidak menggulir halaman ke atas.
+	const picker = staff.getByLabel('Obat atau BHP');
+	await picker.scrollIntoViewIfNeeded();
+	const scrollTop = await staff.evaluate(() => window.scrollY);
+	expect(scrollTop).toBeGreaterThan(0);
+	await picker.click();
+	await expect(staff.getByPlaceholder('Cari kode atau nama')).toBeFocused();
+	expect(await scrollAfterPaint(staff)).toBe(scrollTop);
 	await staff.getByPlaceholder('Cari kode atau nama').fill(SUPPLY.code);
 	await staff.getByRole('option', { name: new RegExp(SUPPLY.code) }).click();
 	await staff.getByLabel('Jumlah', { exact: true }).fill('3');
@@ -159,9 +165,9 @@ test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanp
 }) => {
 	const nurse = await browser.newPage();
 	await login(nurse, STAFF_SATU);
-	const path = await registerVisit(nurse, uniquePatient('PASIEN DENGAN DOKTER'));
+	const path = await registerVisit(nurse, dummyPatient());
 	// Nomor kunjungan memuat kode perusahaan dan tanggal, bukan id database (D-79).
-	expect(path).toMatch(/^\/kunjungan\/KJ-CMP001-\d{8}-\d{4,}$/);
+	expect(path).toMatch(/^\/kunjungan\/KJ-CMP-001-\d{8}-\d{4,}$/);
 	await fillAssessment(nurse, 'Demam dan batuk');
 	await nurse.getByRole('button', { name: 'Kirim ke dokter' }).click();
 	await confirm(nurse, 'Kirim');
@@ -200,8 +206,8 @@ test('kunjungan dengan dokter: kirim, SOAP, observasi, selesai, surat sakit tanp
 
 	await page.getByRole('link', { name: 'PDF' }).click();
 	await expect(heading(page, 'Surat keterangan sakit')).toBeVisible();
-	await expect(page).toHaveURL(/\/surat\/SS-CMP001-\d{8}-\d{4,}$/);
-	await expect(page.getByText(/^Nomor SS-CMP001-\d{8}-\d{4,}$/)).toBeVisible();
+	await expect(page).toHaveURL(/\/surat\/SS-CMP-001-\d{8}-\d{4,}$/);
+	await expect(page.getByText(/^Nomor SS-CMP-001-\d{8}-\d{4,}$/)).toBeVisible();
 	await expect(page.getByText('1 hari')).toBeVisible();
 	await expect(page.getByText('dr. Contoh Satu')).toBeVisible();
 	await expect(page.getByText(/J06|ISPA/)).toHaveCount(0);
@@ -223,7 +229,7 @@ test('ringkasan MCU tampil untuk pasien yang cocok (AC-21)', async ({ page }) =>
 test('medicalcitra gangguan: kunjungan tetap bisa dicatat (AC-IHC-02)', async ({ page }) => {
 	await login(page, STAFF_SATU);
 	await startVisit(page, {
-		name: 'PASIEN GANGGUAN SERVER',
+		name: 'HENDRA GUNAWAN',
 		employeeNumber: 'EMP-0500',
 		birthDate: '1985-07-07',
 		sex: 'Laki-laki'
@@ -237,7 +243,7 @@ test('medicalcitra gangguan: kunjungan tetap bisa dicatat (AC-IHC-02)', async ({
 test('PIC ditolak dan klinik lain mendapat 404 (ERR-17)', async ({ browser }) => {
 	const staff = await browser.newPage();
 	await login(staff, STAFF_SATU);
-	const path = await registerVisit(staff, uniquePatient('PASIEN LINTAS KLINIK'));
+	const path = await registerVisit(staff, dummyPatient());
 
 	const pic = await browser.newPage();
 	await login(pic, 'pic.satu@ihc.test');
@@ -253,9 +259,9 @@ test('PIC ditolak dan klinik lain mendapat 404 (ERR-17)', async ({ browser }) =>
 
 test('pindah antar-kunjungan tidak membawa isian pasien lain', async ({ page }) => {
 	await login(page, STAFF_SATU);
-	const first = uniquePatient('PASIEN PERTAMA');
+	const first = dummyPatient();
 	const firstPath = await registerVisit(page, first);
-	const second = uniquePatient('PASIEN KEDUA');
+	const second = dummyPatient();
 	const secondPath = await registerVisit(page, second);
 
 	// Navigasi langsung antar dua kunjungan memakai komponen halaman yang sama.
@@ -282,13 +288,13 @@ test('hover di antrean tidak memuat rekam medis, karena akan tercatat sebagai ak
 	page
 }) => {
 	await login(page, STAFF_SATU);
-	const patient = uniquePatient('PASIEN ANTREAN');
+	const patient = dummyPatient();
 	const path = await registerVisit(page, patient);
 	await open(page, '/kunjungan');
 
 	const loaded: string[] = [];
 	page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
-	const row = page.getByRole('row').filter({ hasText: patient.name });
+	const row = page.getByRole('row').filter({ hasText: patient.employeeNumber });
 	const link = row.getByRole('link', { name: 'Lihat' });
 	await link.hover();
 	await page.waitForTimeout(500);
@@ -305,7 +311,7 @@ test('pasien pindah perusahaan: riwayat tetap satu, klinik lama tidak lagi membu
 }) => {
 	const oldClinic = await browser.newPage();
 	await login(oldClinic, STAFF_SATU);
-	const patient = uniquePatient('PASIEN PINDAH');
+	const patient = dummyPatient();
 	const oldVisitPath = await registerVisit(oldClinic, patient);
 	await cancelVisit(oldClinic);
 	await oldClinic.getByRole('link', { name: 'Biodata dan riwayat pasien' }).click();
@@ -330,9 +336,7 @@ test('pasien pindah perusahaan: riwayat tetap satu, klinik lama tidak lagi membu
 	await open(newClinic, patientPath);
 	await expect(newClinic.getByText('PT CONTOH SATU → PT CONTOH DUA')).toBeVisible();
 	await expect(newClinic.getByRole('row').filter({ hasText: CLINIC_SATU })).toHaveCount(1);
-	await expect(newClinic.getByRole('row').filter({ hasText: 'Klinik IHC Contoh Dua' })).toHaveCount(
-		1
-	);
+	await expect(newClinic.getByRole('row').filter({ hasText: 'IHC Contoh Dua' })).toHaveCount(1);
 	expect((await newClinic.goto(oldVisitPath))?.status()).toBe(200);
 
 	expect((await oldClinic.goto(patientPath))?.status()).toBe(404);
@@ -342,8 +346,7 @@ test('pasien pindah perusahaan: riwayat tetap satu, klinik lama tidak lagi membu
 test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di kunjungan (D-73)', async ({
 	browser
 }) => {
-	const id = Date.now();
-	const procedure = { code: `E2E-${id}`, name: `TINDAKAN E2E ${id}` };
+	const procedure = dummyProcedure();
 	const admin = await browser.newPage();
 	await login(admin, ADMIN_SATU);
 	await open(admin, '/tindakan');
@@ -375,7 +378,7 @@ test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di k
 
 	const staff = await browser.newPage();
 	await login(staff, STAFF_SATU);
-	await registerVisit(staff, uniquePatient('PASIEN TINDAKAN'));
+	await registerVisit(staff, dummyPatient());
 	await staff.getByLabel('Tindakan', { exact: true }).click();
 	await staff.getByPlaceholder('Cari kode atau nama').fill(procedure.code);
 	await staff.getByRole('option', { name: new RegExp(procedure.code) }).click();
@@ -397,7 +400,7 @@ test('PIC melihat ringkasan MCU perusahaannya dan kunjungan IHC tanpa keluhan (D
 }) => {
 	const staff = await browser.newPage();
 	await login(staff, STAFF_SATU);
-	const patient = uniquePatient('PASIEN UNTUK PIC');
+	const patient = dummyPatient();
 	await registerVisit(staff, patient);
 	await fillAssessment(staff, 'Keluhan rahasia pasien');
 	await finishVisit(staff, 'Catatan penutup rahasia');
@@ -426,7 +429,7 @@ test('beranda klinik menampilkan angka ringkas; Admin IHC tanpa tautan ke rekam 
 }) => {
 	const staff = await browser.newPage();
 	await login(staff, STAFF_SATU);
-	await expect(staff.getByText('Ringkasan klinik')).toBeVisible();
+	await expect(staff.getByText('Ringkasan IHC')).toBeVisible();
 	await expect(staff.getByText('Menunggu dokter')).toBeVisible();
 	await expect(staff.getByRole('link', { name: 'Lihat' })).toHaveCount(4);
 

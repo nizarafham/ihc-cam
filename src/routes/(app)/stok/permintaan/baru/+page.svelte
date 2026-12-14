@@ -20,7 +20,7 @@
 	/>
 
 	{#if data.locations.length === 0}
-		<EmptyState title="Akun Anda belum ditugaskan ke klinik. Hubungi Admin IHC." />
+		<EmptyState title="Akun Anda belum ditugaskan ke IHC. Hubungi Admin IHC." />
 	{:else}
 		<Card.Root>
 			<Card.Content>

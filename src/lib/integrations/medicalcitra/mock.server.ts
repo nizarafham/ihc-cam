@@ -152,7 +152,7 @@ const PATIENTS: MockPatient[] = [
 	},
 	{
 		patient_id: MOCK_PATIENT_SERVER_ERROR,
-		nama: 'PASIEN GANGGUAN SERVER',
+		nama: 'HENDRA GUNAWAN',
 		nik_perusahaan: 'EMP-0500',
 		tanggal_lahir: '1985-07-07',
 		jenis_kelamin: 'L',

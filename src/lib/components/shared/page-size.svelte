@@ -1,17 +1,26 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { LIST_PARAM, listParam, PAGE_SIZES, type Paging } from '#lib/list-query.ts';
+	import {
+		ALL_ROWS,
+		LIST_PARAM,
+		listParam,
+		PAGE_SIZE_ALL,
+		PAGE_SIZES,
+		type Paging
+	} from '#lib/list-query.ts';
 	import KeepParams from './keep-params.svelte';
 
-	// Pilihan jumlah baris per halaman.
-	let { paging, prefix }: { paging: Paging; prefix?: string } = $props();
+	// Pilihan jumlah baris per halaman. `allowAll` menambah pilihan "Semua" (lihat readListQuery).
+	let { paging, prefix, allowAll }: { paging: Paging; prefix?: string; allowAll?: boolean } =
+		$props();
 
 	const pageParam = $derived(listParam(LIST_PARAM.PAGE, prefix));
 	const pageSizeParam = $derived(listParam(LIST_PARAM.PAGE_SIZE, prefix));
 
 	let form = $state<HTMLFormElement>();
-	let pageSize = $derived(String(paging.pageSize));
+	let pageSize = $derived(paging.pageSize === ALL_ROWS ? PAGE_SIZE_ALL : String(paging.pageSize));
+	const pageSizeLabel = $derived(pageSize === PAGE_SIZE_ALL ? 'Semua' : pageSize);
 
 	async function changePageSize(value: string) {
 		pageSize = value;
@@ -31,11 +40,12 @@
 	<input type="hidden" name={pageSizeParam} value={pageSize} />
 	<span class="text-sm text-muted-foreground">Tampilkan</span>
 	<Select.Root type="single" value={pageSize} onValueChange={changePageSize}>
-		<Select.Trigger size="sm" aria-label="Baris per halaman">{pageSize}</Select.Trigger>
+		<Select.Trigger size="sm" aria-label="Baris per halaman">{pageSizeLabel}</Select.Trigger>
 		<Select.Content>
 			{#each PAGE_SIZES as size (size)}
 				<Select.Item value={String(size)} label={String(size)} />
 			{/each}
+			{#if allowAll}<Select.Item value={PAGE_SIZE_ALL} label="Semua" />{/if}
 		</Select.Content>
 	</Select.Root>
 </form>

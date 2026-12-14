@@ -53,11 +53,23 @@ async function visibleLocationIds(actor: Actor): Promise<number[] | null> {
 	return (await senderLocations(actor)).map((location) => location.id);
 }
 
+export type ReturnListQuery = ListQuery & {
+	status: StockReturnStatus | null;
+	search: string;
+	companyId: string | null;
+};
+
 export async function listReturns(
 	actor: Actor,
-	{ status, range, paging }: ListQuery & { status: StockReturnStatus | null }
+	{ status, search, companyId, range, paging }: ReturnListQuery
 ) {
-	const filter = { locationIds: await visibleLocationIds(actor), status, range };
+	const filter = {
+		locationIds: await visibleLocationIds(actor),
+		status,
+		search,
+		companyId,
+		range
+	};
 	const [returns, total] = await Promise.all([
 		repository.listReturns(db, { ...filter, ...listWindow(paging) }),
 		repository.countReturns(db, filter)
@@ -123,7 +135,7 @@ export async function sendReturn(
 	return db.transaction(async (tx) => {
 		const location = await findAccessibleLocation(tx, actor.grants, input.locationId);
 		if (location.kind !== LOCATION_KIND.CLINIC || !location.companyId) {
-			throw new ValidationError('Retur hanya dari lokasi klinik.');
+			throw new ValidationError('Retur hanya dari lokasi IHC.');
 		}
 		const [items, batches] = await Promise.all([
 			loadItems(

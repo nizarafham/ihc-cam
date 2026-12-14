@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isoDate } from '#lib/dates.ts';
-import { LEDGER_TXN_TYPE, MANUAL_TXN_TYPES } from './constants.ts';
+import { LEDGER_TXN_TYPE, MANUAL_TXN_TYPES, STOCK_CONDITION } from './constants.ts';
 
 export const ADJUSTMENT_DIRECTION = { IN: 'IN', OUT: 'OUT' } as const;
 
@@ -8,7 +8,10 @@ const optionalId = z.coerce.number().int().positive().optional().catch(undefined
 
 export const stockListQuerySchema = z.object({
 	lokasi: optionalId,
-	cari: z.string().trim().max(100).default('').catch('')
+	cari: z.string().trim().max(100).default('').catch(''),
+	kondisi: z.enum(STOCK_CONDITION).optional().catch(undefined),
+	// Saldo kurang dari angka ini, dalam satuan dasar.
+	kurang: z.coerce.number().int().positive().max(1_000_000_000).optional().catch(undefined)
 });
 
 export const ledgerListQuerySchema = z.object({

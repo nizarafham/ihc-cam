@@ -44,7 +44,7 @@
 
 	const itemById = $derived(new Map(items.map((item) => [item.id, item])));
 	const locationLabel = $derived(
-		locations.find((location) => location.id === $formData.locationId)?.name ?? 'Pilih klinik'
+		locations.find((location) => location.id === $formData.locationId)?.name ?? 'Pilih IHC'
 	);
 
 	const numberOf = (event: Event) => (event.currentTarget as HTMLInputElement).valueAsNumber;
@@ -73,7 +73,7 @@
 <form method="POST" class="space-y-6" use:enhance>
 	<div class="grid gap-4 sm:grid-cols-2">
 		<div class="space-y-2">
-			<Label for="location">Klinik</Label>
+			<Label for="location">IHC</Label>
 			<Select.Root
 				type="single"
 				value={$formData.locationId ? String($formData.locationId) : ''}

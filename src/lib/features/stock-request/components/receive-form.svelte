@@ -31,7 +31,7 @@
 			validators: zod4Client(receiveSchema),
 			confirm: {
 				title: 'Konfirmasi barang diterima?',
-				description: 'Stok klinik langsung bertambah.',
+				description: 'Stok IHC langsung bertambah.',
 				label: 'Konfirmasi terima'
 			}
 		}

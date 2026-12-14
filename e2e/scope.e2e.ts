@@ -30,7 +30,7 @@ test('URL langsung ke pengguna perusahaan lain memberi 404 (AC-28, AC-35)', asyn
 
 	const response = await page.goto(userDuaPath);
 	expect(response?.status()).toBe(404);
-	await expect(page.getByText('Tidak ditemukan', { exact: true })).toBeVisible();
+	await expect(page.getByRole('img', { name: /Halaman tidak ditemukan/ })).toBeVisible();
 	await expect(page.getByText(USER_DUA)).toHaveCount(0);
 });
 
@@ -49,7 +49,7 @@ test('scope dari role lain milik user yang sama tidak dihitung (D-40)', async ({
 test('halaman khusus Superadmin menolak Admin IHC', async ({ page }) => {
 	await login(page, 'admin.satu@ihc.test');
 
-	const clinics = await page.goto('/admin/klinik');
+	const clinics = await page.goto('/admin/ihc');
 	expect(clinics?.status()).toBe(403);
 	const audit = await page.goto('/admin/audit');
 	expect(audit?.status()).toBe(403);

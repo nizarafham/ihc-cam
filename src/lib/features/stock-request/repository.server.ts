@@ -1,9 +1,10 @@
-import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, like, or, sql, type SQL } from 'drizzle-orm';
 import type { DateRange, ListWindow } from '#lib/list-query.ts';
 import { alias } from 'drizzle-orm/mysql-core';
 import { caseById } from '#lib/server/db/case-by-id.ts';
 import type { DbOrTx } from '#lib/server/db/create-db.ts';
 import { timeInRange } from '#lib/server/db/date-range.ts';
+import { containsPattern } from '#lib/server/db/like.ts';
 import {
 	clinics,
 	inventoryBatches,
@@ -38,13 +39,20 @@ function visibilityCondition(visibility: RequestVisibility): SQL | undefined {
 export type RequestListFilter = {
 	visibility: RequestVisibility;
 	status: StockRequestStatus | null;
+	// Satu IHC pilihan user, di dalam hak lihatnya.
+	companyId: string | null;
+	// Bagian dari nomor permintaan.
+	search: string;
 	range: DateRange;
 };
 
+// Query yang memakai kondisi ini harus join inventoryLocations dan clinics.
 function listCondition(filter: RequestListFilter) {
 	return and(
 		visibilityCondition(filter.visibility),
 		filter.status ? eq(stockRequests.status, filter.status) : undefined,
+		filter.companyId ? eq(clinics.companyId, filter.companyId) : undefined,
+		filter.search ? like(stockRequests.number, containsPattern(filter.search)) : undefined,
 		timeInRange(stockRequests.requestedAt, filter.range)
 	);
 }
@@ -89,6 +97,8 @@ export async function countRequests(db: DbOrTx, filter: RequestListFilter) {
 	const [row] = await db
 		.select({ total: count() })
 		.from(stockRequests)
+		.innerJoin(inventoryLocations, eq(inventoryLocations.id, stockRequests.locationId))
+		.innerJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
 		.where(listCondition(filter));
 	return row?.total ?? 0;
 }

@@ -4,6 +4,8 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
+	import FilterSelect from '#lib/components/shared/filter-select.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
@@ -11,12 +13,20 @@
 	import ViewButton from '#lib/components/shared/view-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import IhcFilter from '#lib/features/account/components/ihc-filter.svelte';
 	import EncounterStatusBadge from '#lib/features/encounter/components/encounter-status-badge.svelte';
 	import TriageBadge from '#lib/features/encounter/components/triage-badge.svelte';
-	import type { EncounterStatus, Triage } from '#lib/features/encounter/constants.ts';
+	import {
+		ACTIVE_STATUSES,
+		ENCOUNTER_STATUS_LABEL,
+		TRIAGE_FILTER_NONE,
+		TRIAGE_LABEL,
+		type EncounterStatus,
+		type Triage
+	} from '#lib/features/encounter/constants.ts';
 	import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 	import { formatDateTime, formatDuration } from '#lib/format.ts';
-	import { SORT_BY } from '#lib/list-query.ts';
+	import { IHC_PARAM, SORT_BY } from '#lib/list-query.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -25,6 +35,14 @@
 	const REFRESH_MS = 30_000;
 	const canStart = $derived(CLINICAL_ROLES.some((role) => data.roles.includes(role)));
 	const sort = $derived(data.paging.sort);
+	const triageOptions = [
+		...Object.entries(TRIAGE_LABEL).map(([value, label]) => ({ value, label })),
+		{ value: TRIAGE_FILTER_NONE, label: 'Belum ditriase' }
+	];
+	const statusOptions = ACTIVE_STATUSES.map((status) => ({
+		value: status,
+		label: ENCOUNTER_STATUS_LABEL[status]
+	}));
 
 	$effect(() => {
 		const timer = setInterval(() => void invalidate('app:antrean'), REFRESH_MS);
@@ -44,6 +62,11 @@
 				Kunjungan Baru
 			</Button>
 		{/if}
+		<FilterMenu fields={['triase', 'status', IHC_PARAM]}>
+			<FilterSelect name="triase" label="Triase" options={triageOptions} allLabel="Semua triase" />
+			<FilterSelect name="status" label="Status" options={statusOptions} allLabel="Semua status" />
+			<IhcFilter companies={data.companies} />
+		</FilterMenu>
 	</PageHeader>
 
 	{#if data.total === 0}
@@ -55,7 +78,7 @@
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
 					<Table.Head>Triase</Table.Head>
 					<Table.Head>Pasien</Table.Head>
-					<Table.Head>Klinik</Table.Head>
+					<Table.Head>IHC</Table.Head>
 					<Table.Head>Status</Table.Head>
 					<DateHead label="Datang" {sort} />
 					<Table.Head>Lama di IHC</Table.Head>

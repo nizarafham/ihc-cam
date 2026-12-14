@@ -59,7 +59,8 @@
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content class="w-80 p-0 sm:w-96" align="start">
-		<Command.Root>
+		<!-- Tanpa disableInitialScroll, daftar menggulir ke item pertama sebelum pop-up berada di posisinya, jadi halaman loncat ke atas. -->
+		<Command.Root disableInitialScroll>
 			<Command.Input placeholder="Cari kode atau nama" />
 			<Command.List>
 				<Command.Empty>Item tidak ditemukan.</Command.Empty>

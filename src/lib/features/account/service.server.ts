@@ -57,6 +57,16 @@ export async function listUsers(actor: Actor, query: { search: string; paging: P
 	return { users, total };
 }
 
+// Akun sendiri: semua akses aktif milik user ini, tanpa saringan scope seperti halaman admin.
+export async function getOwnProfile(userId: string) {
+	const [user, accessRows] = await Promise.all([
+		repository.findUserById(db, userId),
+		repository.listAccessForUsers(db, [userId])
+	]);
+	if (!user) throw new NotFoundError();
+	return { user, access: toAccess(accessRows) };
+}
+
 export async function getUserDetail(actor: Actor, userId: string) {
 	const [user, accessRows] = await Promise.all([
 		repository.findUserById(db, userId),
@@ -273,9 +283,6 @@ export async function createClinic(
 ): Promise<void> {
 	try {
 		await db.transaction(async (tx) => {
-			if (await repository.isClinicCodeTaken(tx, input.code)) {
-				throw new ConflictError('Kode ini sudah dipakai klinik lain.');
-			}
 			const clinicId = await repository.insertClinic(tx, input, actor.userId);
 			await createClinicLocation(tx, clinicId, actor.userId);
 			await recordAudit(tx, {
@@ -291,7 +298,7 @@ export async function createClinic(
 		});
 	} catch (cause) {
 		if (isDuplicateKeyError(cause)) {
-			throw new ConflictError('Perusahaan ini sudah punya klinik IHC (D-44).', { cause });
+			throw new ConflictError('Perusahaan ini sudah punya IHC (D-44).', { cause });
 		}
 		throw cause;
 	}
@@ -329,7 +336,7 @@ function companyIdFor(role: Role, companyId: string): string | null {
 async function requireActiveClinic(companyId: string) {
 	const clinic = await repository.findClinicByCompanyId(db, companyId);
 	if (!clinic?.isActive) {
-		throw new ValidationError('Perusahaan belum terdaftar sebagai klinik IHC yang aktif.');
+		throw new ValidationError('Perusahaan belum punya IHC yang aktif.');
 	}
 }
 

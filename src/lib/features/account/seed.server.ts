@@ -12,14 +12,12 @@ export const SEED_CLINICS = [
 	{
 		companyId: 'CMP-001',
 		companyName: 'PT CONTOH SATU',
-		name: 'Klinik IHC Contoh Satu',
-		code: 'CMP001'
+		name: 'IHC Contoh Satu'
 	},
 	{
 		companyId: 'CMP-002',
 		companyName: 'PT CONTOH DUA',
-		name: 'Klinik IHC Contoh Dua',
-		code: 'CMP002'
+		name: 'IHC Contoh Dua'
 	}
 ] as const;
 
@@ -45,17 +43,17 @@ export const SEED_USERS: SeedUser[] = [
 	},
 	{
 		email: 'admin.satu@ihc.test',
-		name: 'Admin Klinik Satu',
+		name: 'Admin IHC Satu',
 		access: [{ role: ROLE.IHC_ADMIN, companyId: SATU ?? null }]
 	},
 	{
 		email: 'dokter.satu@ihc.test',
-		name: 'Dokter Klinik Satu',
+		name: 'Dokter IHC Satu',
 		access: [{ role: ROLE.CLINIC_STAFF, companyId: SATU ?? null }]
 	},
 	{
 		email: 'perawat.satu@ihc.test',
-		name: 'Perawat Klinik Satu',
+		name: 'Perawat IHC Satu',
 		access: [{ role: ROLE.CLINIC_STAFF, companyId: SATU ?? null }]
 	},
 	{
@@ -65,12 +63,12 @@ export const SEED_USERS: SeedUser[] = [
 	},
 	{
 		email: 'admin.dua@ihc.test',
-		name: 'Admin Klinik Dua',
+		name: 'Admin IHC Dua',
 		access: [{ role: ROLE.IHC_ADMIN, companyId: DUA ?? null }]
 	},
 	{
 		email: 'perawat.dua@ihc.test',
-		name: 'Perawat Klinik Dua',
+		name: 'Perawat IHC Dua',
 		access: [{ role: ROLE.CLINIC_STAFF, companyId: DUA ?? null }]
 	},
 	{

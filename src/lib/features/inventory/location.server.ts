@@ -10,7 +10,6 @@ export type Location = {
 	kind: string;
 	companyId: string | null;
 	clinicName: string | null;
-	clinicCode: string | null;
 };
 
 // Dipanggil saat klinik dibuat, di transaksi yang sama (D-41).
@@ -40,11 +39,11 @@ export function locationName(location: { kind: string; clinicName: string | null
 	return location.clinicName ?? '-';
 }
 
-// Kode di nomor dokumen stok (D-79).
-export function locationCode(location: { kind: string; clinicCode: string | null }): string {
+// Kode di nomor dokumen stok: ID perusahaan untuk IHC, CAM untuk gudang (D-79, D-80).
+export function locationCode(location: { kind: string; companyId: string | null }): string {
 	if (location.kind === LOCATION_KIND.CAM_WAREHOUSE) return WAREHOUSE_CODE;
-	if (!location.clinicCode) throw new Error('Lokasi klinik tanpa kode klinik');
-	return location.clinicCode;
+	if (!location.companyId) throw new Error('Lokasi IHC tanpa ID perusahaan');
+	return location.companyId;
 }
 
 // Gudang CAM hanya untuk role global; lokasi klinik mengikuti scope perusahaan (D-44).

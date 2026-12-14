@@ -32,7 +32,7 @@
 			applyAction: 'never',
 			confirm: {
 				title: 'Berikan obat ini?',
-				description: 'Stok klinik langsung berkurang.',
+				description: 'Stok IHC langsung berkurang.',
 				label: 'Berikan obat'
 			}
 		}
@@ -73,7 +73,7 @@
 			</Form.Control>
 			{#if item}
 				<Form.Description>
-					Sisa di klinik {formatNumber(item.available)}
+					Sisa di IHC {formatNumber(item.available)}
 					{item.baseUnitName}
 				</Form.Description>
 			{/if}

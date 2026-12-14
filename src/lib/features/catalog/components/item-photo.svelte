@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ImageOffIcon from '@lucide/svelte/icons/image-off';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { cn } from '#lib/utils.js';
 
 	// `version` berganti setiap foto diganti, jadi foto lama di cache browser tidak ikut tampil.
@@ -17,12 +18,27 @@
 </script>
 
 {#if src}
-	<img
-		{src}
-		alt="Foto {name}"
-		loading="lazy"
-		class={cn(box, 'mx-auto rounded-md border bg-muted object-contain')}
-	/>
+	<Dialog.Root>
+		<Dialog.Trigger
+			aria-label="Lihat foto {name}"
+			class={cn(
+				box,
+				'mx-auto block cursor-zoom-in overflow-hidden rounded-md border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+			)}
+		>
+			<img {src} alt="" loading="lazy" class="size-full object-contain" />
+		</Dialog.Trigger>
+		<Dialog.Content class="max-h-svh overflow-y-auto sm:max-w-xl">
+			<Dialog.Header>
+				<Dialog.Title>{name}</Dialog.Title>
+			</Dialog.Header>
+			<img
+				{src}
+				alt="Foto {name}"
+				class="aspect-square w-full rounded-md border bg-muted object-contain"
+			/>
+		</Dialog.Content>
+	</Dialog.Root>
 {:else}
 	<div
 		class={cn(

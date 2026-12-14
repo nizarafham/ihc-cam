@@ -41,7 +41,7 @@
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
 					<DateHead label="Tanggal kontrol" {sort} />
 					<Table.Head>Pasien</Table.Head>
-					<Table.Head>Klinik</Table.Head>
+					<Table.Head>IHC</Table.Head>
 					<Table.Head>Kunjungan asal</Table.Head>
 					<Table.Head>Aksi</Table.Head>
 				</Table.Row>

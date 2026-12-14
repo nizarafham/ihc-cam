@@ -165,7 +165,7 @@
 							{#if data.items.length > 0}
 								<DispenseForm data={forms.dispense} items={data.items} />
 							{:else}
-								<p class="text-sm text-muted-foreground">Stok klinik kosong.</p>
+								<p class="text-sm text-muted-foreground">Stok IHC kosong.</p>
 							{/if}
 						{/if}
 					</Card.Content>

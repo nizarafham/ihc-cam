@@ -269,7 +269,7 @@
 					prefix={ITEM_DETAIL_LIST.PRICE}
 					label="Filter perusahaan"
 				>
-					<FilterSearch label="Nama perusahaan atau klinik" name={priceSearch} />
+					<FilterSearch label="Nama perusahaan atau IHC" name={priceSearch} />
 				</FilterMenu>
 			</Card.Action>
 		</Card.Header>
@@ -278,7 +278,7 @@
 				<p class="text-sm text-muted-foreground">
 					{page.url.searchParams.get(priceSearch)
 						? 'Tidak ada perusahaan yang cocok.'
-						: 'Belum ada klinik aktif.'}
+						: 'Belum ada IHC aktif.'}
 				</p>
 			{:else}
 				<ListTable

@@ -12,7 +12,7 @@
 
 	let locationId = $derived(data.location ? String(data.location.id) : '');
 	const locationLabel = $derived(
-		data.locations.find((location) => String(location.id) === locationId)?.name ?? 'Pilih klinik'
+		data.locations.find((location) => String(location.id) === locationId)?.name ?? 'Pilih IHC'
 	);
 </script>
 
@@ -27,7 +27,7 @@
 	/>
 
 	{#if data.locations.length === 0}
-		<EmptyState title="Akun Anda belum ditugaskan ke klinik. Hubungi Admin IHC." />
+		<EmptyState title="Akun Anda belum ditugaskan ke IHC. Hubungi Admin IHC." />
 	{:else}
 		{#if data.locations.length > 1}
 			<form method="GET" class="flex flex-wrap items-center gap-2">
@@ -37,7 +37,7 @@
 					value={locationId}
 					onValueChange={(value: string) => (locationId = value)}
 				>
-					<Select.Trigger class="w-64" aria-label="Klinik">{locationLabel}</Select.Trigger>
+					<Select.Trigger class="w-64" aria-label="IHC">{locationLabel}</Select.Trigger>
 					<Select.Content>
 						{#each data.locations as location (location.id)}
 							<Select.Item value={String(location.id)} label={location.name} />

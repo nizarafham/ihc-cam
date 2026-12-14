@@ -42,7 +42,8 @@ import {
 	listRequests,
 	receiveRequest,
 	reviewRequest,
-	shipRequest
+	shipRequest,
+	type RequestListQuery
 } from './service.server.ts';
 
 vi.mock('#lib/server/db/index.ts', async () => {
@@ -488,6 +489,42 @@ async function cleanup(created: {
 }
 
 describe('listRequests', () => {
+	const ALL_REQUESTS: RequestListQuery = {
+		...TEST_LIST,
+		status: null,
+		search: '',
+		companyId: null
+	};
+
+	it('disaring per IHC dan bagian nomor permintaan', async () => {
+		await withRollback(async (tx) => {
+			const pharmacist = await actorWith(tx, ROLE.CAM_PHARMACIST);
+			const [satu, dua] = await Promise.all([
+				insertTestClinic(tx, 'TEST-RQ-F1'),
+				insertTestClinic(tx, 'TEST-RQ-F2')
+			]);
+			const nurse = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-RQ-F1');
+			const prefix = `PS-${crypto.randomUUID().slice(0, 8)}`;
+			await tx.insert(stockRequests).values(
+				[satu, satu, dua].map((clinic, index) => ({
+					number: `${prefix}-${index + 1}`,
+					locationId: clinic.locationId,
+					status: STOCK_REQUEST_STATUS.SUBMITTED,
+					requestedBy: nurse.userId
+				}))
+			);
+			const numbersOf = async (query: Partial<typeof ALL_REQUESTS>) => {
+				const result = await listRequests(pharmacist, { ...ALL_REQUESTS, ...query });
+				expect(result.total).toBe(result.requests.length);
+				return result.requests.map((request) => request.number).sort();
+			};
+
+			expect(await numbersOf({ search: prefix })).toHaveLength(3);
+			expect(await numbersOf({ search: prefix, companyId: 'TEST-RQ-F2' })).toEqual([`${prefix}-3`]);
+			expect(await numbersOf({ search: `${prefix}-1` })).toEqual([`${prefix}-1`]);
+		});
+	});
+
 	it('memakai jumlah query yang sama untuk 1 dan 50 permintaan', async () => {
 		await withRollback(async (tx) => {
 			const [pharmacist, nurse] = await Promise.all([
@@ -505,8 +542,8 @@ describe('listRequests', () => {
 					}))
 				);
 			const queriesPerActor = async () => [
-				await countQueries(() => listRequests(pharmacist, { status: null, ...TEST_LIST })),
-				await countQueries(() => listRequests(nurse, { status: null, ...TEST_LIST }))
+				await countQueries(() => listRequests(pharmacist, ALL_REQUESTS)),
+				await countQueries(() => listRequests(nurse, ALL_REQUESTS))
 			];
 
 			await insertRequests(1);
@@ -514,7 +551,7 @@ describe('listRequests', () => {
 			await insertRequests(49);
 			const many = await queriesPerActor();
 
-			expect((await listRequests(nurse, { status: null, ...TEST_LIST })).total).toBe(50);
+			expect((await listRequests(nurse, ALL_REQUESTS)).total).toBe(50);
 			expect(many).toEqual(single);
 		});
 	});

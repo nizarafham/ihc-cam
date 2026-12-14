@@ -7,6 +7,7 @@ import { ACTIVE_STATUSES, ENCOUNTER_STATUS, FOLLOW_UP_STATUS } from './constants
 import * as repository from './repository.server.ts';
 
 const ANY_TIME = { from: null, until: null };
+const ALL_QUEUE = { companyId: null, triage: null, range: ANY_TIME };
 
 export async function countClinicWork(actor: Actor) {
 	const filter = companyFilterOf(actor.grants);
@@ -14,13 +15,13 @@ export async function countClinicWork(actor: Actor) {
 	const [activeVisits, waitingDoctor, followUpsDue] = await Promise.all([
 		repository.countEncountersByStatus(db, {
 			...scope,
-			statuses: ACTIVE_STATUSES,
-			range: ANY_TIME
+			...ALL_QUEUE,
+			statuses: ACTIVE_STATUSES
 		}),
 		repository.countEncountersByStatus(db, {
 			...scope,
-			statuses: [ENCOUNTER_STATUS.WAITING_DOCTOR],
-			range: ANY_TIME
+			...ALL_QUEUE,
+			statuses: [ENCOUNTER_STATUS.WAITING_DOCTOR]
 		}),
 		// Kontrol yang jatuh tempo hari ini atau sudah lewat dan belum datang.
 		repository.countFollowUps(db, {

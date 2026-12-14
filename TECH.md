@@ -14,6 +14,7 @@ Keputusan stack: D-20. Aturan proyek ada di `CLAUDE.md`.
 | UI | shadcn-svelte (Bits UI + Tailwind CSS 4), ikon `@lucide/svelte`, toast `svelte-sonner` |
 | Form | Form shadcn-svelte: formsnap + sveltekit-superforms 3 + zod 4 |
 | Tabel | Data Table shadcn-svelte + `@tanstack/table-core` |
+| Ekspor Excel | `write-excel-file` (D-81) |
 | Test | Vitest (unit dan integrasi DB), Playwright (alur utama) |
 | Lint dan format | ESLint (typescript-eslint, eslint-plugin-svelte), Prettier (+ plugin svelte dan tailwind), svelte-check |
 | Deploy | `@sveltejs/adapter-node` |
@@ -105,7 +106,7 @@ Penamaan dan tipe:
 - Status: `varchar(32)` dengan nilai dari `constants.ts`.
 - Master tidak dihapus. Pakai `is_active`.
 - Baris yang dibuat lewat aplikasi menyimpan `created_at` dan `created_by`. Tabel yang bisa diedit punya `updated_at` dan `updated_by`. Tidak ada `deleted_at`; pakai `is_active` atau kolom batal (D-77).
-- Dokumen yang dilihat orang (kunjungan, surat, permintaan stok, retur, penerimaan) punya kolom `number` unik, misalnya `KJ-CMP001-20261213-0007`. Nomor dibuat lewat `lib/server/document-number.ts` di transaksi yang sama dengan dokumennya. URL, judul, dan cetakan memakai nomor ini, bukan id (D-79).
+- Dokumen yang dilihat orang (kunjungan, surat, permintaan stok, retur, penerimaan) punya kolom `number` unik, misalnya `KJ-CMP-001-20261213-0007` (bagian kode adalah ID perusahaan, D-80). Nomor dibuat lewat `lib/server/document-number.ts` di transaksi yang sama dengan dokumennya. URL, judul, dan cetakan memakai nomor ini, bukan id (D-79).
  
 Query:
 - Pakai query builder SQL-like (`select`, `innerJoin`, `leftJoin`). Jangan pakai Relational Queries, karena API-nya berubah di Drizzle v1.

@@ -13,7 +13,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const { paging } = readListQuery(url.searchParams);
 
 	const stock = await withHttpErrors(() =>
-		getStock(actor, { locationId: query.lokasi, search: query.cari, paging })
+		getStock(actor, {
+			locationId: query.lokasi,
+			search: query.cari,
+			condition: query.kondisi ?? null,
+			below: query.kurang ?? null,
+			paging
+		})
 	);
 	redirectPastLastPage(url, stock.total, paging);
 	return { ...stock, paging };

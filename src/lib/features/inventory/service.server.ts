@@ -4,6 +4,7 @@ import {
 	resolveUnitLines,
 	type ItemForUse
 } from '#lib/features/catalog/lookup.server.ts';
+import { photoVersion } from '#lib/features/catalog/photo.server.ts';
 import { listItemOptions } from '#lib/features/catalog/service.server.ts';
 import { todayInJakarta } from '#lib/dates.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
@@ -18,7 +19,8 @@ import {
 	AUDIT_ENTITY,
 	LOCATION_KIND,
 	NO_BATCH,
-	WAREHOUSE_NAME
+	WAREHOUSE_NAME,
+	type StockCondition
 } from './constants.ts';
 import { isExpired } from './fefo.ts';
 import { postLedger } from './ledger.server.ts';
@@ -59,13 +61,24 @@ function pickLocation(locations: LocationOption[], locationId: number | undefine
 
 export async function getStock(
 	actor: Actor,
-	query: { locationId?: number; search: string; paging: Paging }
+	query: {
+		locationId?: number;
+		search: string;
+		condition: StockCondition | null;
+		below: number | null;
+		paging: Paging;
+	}
 ) {
 	const locations = await listLocations(actor);
 	const location = pickLocation(locations, query.locationId);
 	if (!location) return { locations, location: null, rows: [], total: 0 };
 
-	const filter = { locationId: location.id, search: query.search };
+	const filter = {
+		locationId: location.id,
+		search: query.search,
+		condition: query.condition,
+		below: query.below
+	};
 	const [rows, total] = await Promise.all([
 		repository.listStock(db, { ...filter, ...listWindow(query.paging) }),
 		repository.countStock(db, filter)
@@ -80,8 +93,9 @@ export async function getStock(
 		locations,
 		location,
 		total,
-		rows: rows.map((row) => ({
+		rows: rows.map(({ photoCreatedAt, photoUpdatedAt, ...row }) => ({
 			...row,
+			photoVersion: photoVersion({ createdAt: photoCreatedAt, updatedAt: photoUpdatedAt }),
 			isLow: row.minQty !== null && row.qty < row.minQty,
 			batches: batches
 				.filter((batch) => batch.itemId === row.itemId)

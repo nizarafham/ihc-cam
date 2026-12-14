@@ -16,23 +16,20 @@ describe('accessSchema', () => {
 	});
 });
 
-describe('clinicSchema kode perusahaan (D-79)', () => {
-	const clinic = { companyId: 'CMP-009', companyName: 'PT UJI', name: 'Klinik Uji' };
+describe('clinicSchema ID perusahaan (D-80)', () => {
+	const clinic = { companyName: 'PT UJI', name: 'IHC Uji' };
 
-	it('disimpan dalam huruf besar', () => {
-		const result = clinicSchema.safeParse({ ...clinic, code: ' cmp9 ' });
+	it('menerima ID dengan tanda hubung, karena ID ini dipakai di nomor dokumen', () => {
+		const result = clinicSchema.safeParse({ ...clinic, companyId: ' CMP-009 ' });
 
-		expect(result.data?.code).toBe('CMP9');
+		expect(result.data?.companyId).toBe('CMP-009');
 	});
 
-	it('menolak spasi, tanda baca, dan kode gudang', () => {
-		const codes = ['CMP 9', 'CMP-9', 'X', 'CAM'];
+	it('menolak spasi dan garis miring, karena nomor dokumen dipakai di URL', () => {
+		const ids = ['CMP 9', 'CMP/9'];
 
-		expect(codes.map((code) => clinicSchema.safeParse({ ...clinic, code }).success)).toEqual([
-			false,
-			false,
-			false,
-			false
-		]);
+		expect(
+			ids.map((companyId) => clinicSchema.safeParse({ ...clinic, companyId }).success)
+		).toEqual([false, false]);
 	});
 });

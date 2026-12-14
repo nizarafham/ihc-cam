@@ -8,12 +8,23 @@ import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { inventoryLedger } from '#lib/server/db/schema/index.ts';
-import { insertTestClinic, insertTestItem, insertTestUser } from '#lib/server/db/test/fixtures.ts';
+import { inventoryLedger, stockReturns } from '#lib/server/db/schema/index.ts';
+import {
+	insertTestClinic,
+	insertTestItem,
+	insertTestUser,
+	TEST_LIST
+} from '#lib/server/db/test/fixtures.ts';
 import { withRollback } from '#lib/server/db/test/test-db.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { canTransition, STOCK_RETURN_STATUS } from './constants.ts';
-import { getReturn, receiveReturn, sendReturn } from './service.server.ts';
+import {
+	getReturn,
+	listReturns,
+	receiveReturn,
+	sendReturn,
+	type ReturnListQuery
+} from './service.server.ts';
 
 vi.mock('#lib/server/db/index.ts', async () => {
 	const { serviceDb } = await import('#lib/server/db/test/test-db.ts');
@@ -168,6 +179,39 @@ describe('retur klinik ke gudang (D-56)', () => {
 					context
 				)
 			).rejects.toBeInstanceOf(NotFoundError);
+		});
+	});
+});
+
+describe('listReturns', () => {
+	const ALL_RETURNS: ReturnListQuery = { ...TEST_LIST, status: null, search: '', companyId: null };
+
+	it('disaring per IHC dan bagian nomor retur', async () => {
+		await withRollback(async (tx) => {
+			const pharmacist = await actorWith(tx, ROLE.CAM_PHARMACIST);
+			const [satu, dua] = await Promise.all([
+				insertTestClinic(tx, 'TEST-RT-F1'),
+				insertTestClinic(tx, 'TEST-RT-F2')
+			]);
+			const prefix = `RT-${crypto.randomUUID().slice(0, 8)}`;
+			await tx.insert(stockReturns).values(
+				[satu, dua, dua].map((clinic, index) => ({
+					number: `${prefix}-${index + 1}`,
+					locationId: clinic.locationId,
+					status: STOCK_RETURN_STATUS.SENT,
+					reason: 'test',
+					sentBy: pharmacist.userId
+				}))
+			);
+			const numbersOf = async (query: Partial<typeof ALL_RETURNS>) => {
+				const result = await listReturns(pharmacist, { ...ALL_RETURNS, ...query });
+				expect(result.total).toBe(result.returns.length);
+				return result.returns.map((row) => row.number).sort();
+			};
+
+			expect(await numbersOf({ search: prefix })).toHaveLength(3);
+			expect(await numbersOf({ search: prefix, companyId: 'TEST-RT-F1' })).toEqual([`${prefix}-1`]);
+			expect(await numbersOf({ search: `${prefix}-3` })).toEqual([`${prefix}-3`]);
 		});
 	});
 });

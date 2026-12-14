@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SORT, isFiltered, listWindow, queryHref, readListQuery } from './list-query.ts';
+import {
+	ALL_ROWS,
+	DEFAULT_SORT,
+	ihcFilterSchema,
+	isFiltered,
+	listWindow,
+	queryHref,
+	readListQuery
+} from './list-query.ts';
 
 const read = (query: string) => readListQuery(new URLSearchParams(query));
 
@@ -20,6 +28,24 @@ describe('readListQuery', () => {
 			paging: { page: 3, pageSize: 20, sort: { by: 'tanggal', direction: 'turun' } },
 			range: { from: '2026-12-01', until: '2026-12-31' }
 		});
+	});
+
+	it('"Semua" hanya diterima daftar yang mengizinkannya', () => {
+		const params = new URLSearchParams('tampil=semua');
+
+		expect(readListQuery(params).paging.pageSize).toBe(10);
+		expect(readListQuery(params, undefined, { allowAll: true }).paging.pageSize).toBe(ALL_ROWS);
+	});
+});
+
+describe('ihcFilterSchema', () => {
+	it('kosong berarti semua IHC', () => {
+		expect([undefined, '', '  ', 'CMP-001'].map((value) => ihcFilterSchema.parse(value))).toEqual([
+			null,
+			null,
+			null,
+			'CMP-001'
+		]);
 	});
 });
 

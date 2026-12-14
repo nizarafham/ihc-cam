@@ -4,6 +4,7 @@
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
+	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
@@ -11,6 +12,7 @@
 	import ViewButton from '#lib/components/shared/view-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import IhcFilter from '#lib/features/account/components/ihc-filter.svelte';
 	import ReturnStatusBadge from '#lib/features/stock-return/components/return-status-badge.svelte';
 	import {
 		SENDER_ROLES,
@@ -18,7 +20,7 @@
 		STOCK_RETURN_STATUSES
 	} from '#lib/features/stock-return/constants.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
-	import { SORT_BY } from '#lib/list-query.ts';
+	import { IHC_PARAM, SORT_BY } from '#lib/list-query.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -44,8 +46,10 @@
 				Buat Retur
 			</Button>
 		{/if}
-		<FilterMenu fields={['status']}>
+		<FilterMenu fields={['cari', 'status', IHC_PARAM]}>
+			<FilterSearch label="Nomor retur" />
 			<FilterSelect name="status" label="Status" options={statusOptions} allLabel="Semua status" />
+			<IhcFilter companies={data.companies} />
 		</FilterMenu>
 	</PageHeader>
 
@@ -57,7 +61,7 @@
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />
 					<Table.Head>Nomor retur</Table.Head>
-					<Table.Head>Klinik</Table.Head>
+					<Table.Head>IHC</Table.Head>
 					<DateHead label="Dikirim" {sort} />
 					<Table.Head>Jumlah baris</Table.Head>
 					<Table.Head>Status</Table.Head>

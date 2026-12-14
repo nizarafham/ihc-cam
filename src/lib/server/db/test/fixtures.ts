@@ -53,23 +53,18 @@ export async function insertTestActor(
 	return { userId, grants: buildGrants([{ role, companyId }]) };
 }
 
-// Acak, karena kode klinik unik dan ID perusahaan di test bisa lebih dari 10 karakter.
-export const testClinicCode = () =>
-	`T${crypto.randomUUID().replaceAll('-', '').slice(0, 9).toUpperCase()}`;
-
 // Untuk baris dokumen yang diisi langsung ke tabel, tanpa service penomoran.
 export const testDocumentNumber = () => crypto.randomUUID();
 
+// `code` adalah kode di nomor dokumen, yaitu ID perusahaan (D-80).
 export async function insertTestClinic(tx: Tx, companyId: string) {
-	const code = testClinicCode();
 	const clinicId = firstId(
 		await tx
 			.insert(clinics)
 			.values({
 				companyId,
 				companyName: `PT ${companyId}`,
-				name: `Klinik ${companyId}`,
-				code
+				name: `IHC ${companyId}`
 			})
 			.$returningId()
 	);
@@ -79,7 +74,7 @@ export async function insertTestClinic(tx: Tx, companyId: string) {
 			.values({ kind: LOCATION_KIND.CLINIC, clinicId })
 			.$returningId()
 	);
-	return { clinicId, locationId, code };
+	return { clinicId, locationId, code: companyId };
 }
 
 export async function insertTestUnit(tx: Tx, name = `satuan-${shortId()}`): Promise<number> {

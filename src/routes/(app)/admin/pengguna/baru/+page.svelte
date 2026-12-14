@@ -113,7 +113,7 @@
 									{#each data.companies as company (company.companyId)}
 										<Select.Item value={company.companyId} label={company.companyName} />
 									{:else}
-										<p class="p-2 text-sm text-muted-foreground">Belum ada klinik aktif.</p>
+										<p class="p-2 text-sm text-muted-foreground">Belum ada IHC aktif.</p>
 									{/each}
 								</Select.Content>
 							</Select.Root>

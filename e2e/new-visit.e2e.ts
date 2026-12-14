@@ -22,7 +22,7 @@ test('mengetik menampilkan dropdown pasien, dengan satu panggilan server per pen
 	await expect(page.getByText('Tidak ada data pasien')).toHaveCount(0);
 
 	// Pasien yang dipilih tampil di bawah beserta tombol untuk memulai kunjungannya.
-	await search.fill('pasien');
+	await search.fill('EMP-');
 	await page.getByRole('option').first().click();
 	await expect(page.getByRole('option')).toHaveCount(0);
 	const start = page.getByRole('button', { name: 'Mulai kunjungan' });

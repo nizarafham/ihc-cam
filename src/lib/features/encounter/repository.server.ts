@@ -21,14 +21,16 @@ import {
 	user
 } from '#lib/server/db/schema/index.ts';
 import { sortOrder, type SortOptions } from '#lib/server/db/sort-order.ts';
-import type {
-	DiagnosisKind,
-	EncounterStatus,
-	FollowUpStatus,
-	NoteKind,
-	Outcome,
-	Triage,
-	WorkRelatedness
+import {
+	TRIAGE_FILTER_NONE,
+	type DiagnosisKind,
+	type EncounterStatus,
+	type FollowUpStatus,
+	type NoteKind,
+	type Outcome,
+	type Triage,
+	type TriageFilter,
+	type WorkRelatedness
 } from './constants.ts';
 
 const doctors = alias(user, 'doctors');
@@ -94,7 +96,6 @@ export async function findEncounterById(db: DbOrTx, encounterId: number) {
 			sex: patients.sex,
 			department: ihcEncounters.department,
 			clinicName: clinics.name,
-			clinicCode: clinics.code,
 			companyName: clinics.companyName,
 			checkedInAt: ihcEncounters.checkedInAt,
 			starterName: starters.name,
@@ -190,13 +191,25 @@ const QUEUE_ORDER: SortOptions = {
 
 export type QueueFilter = CompanyScope & {
 	statuses: readonly EncounterStatus[];
+	// Satu IHC pilihan user, di dalam scope-nya.
+	companyId: string | null;
+	triage: TriageFilter | null;
 	range: DateRange;
 };
 
+function triageCondition(triage: TriageFilter | null) {
+	if (!triage) return undefined;
+	if (triage === TRIAGE_FILTER_NONE) return isNull(nursingAssessments.triage);
+	return eq(nursingAssessments.triage, triage);
+}
+
+// Query yang memakai kondisi ini harus left join nursingAssessments.
 function queueCondition(filter: QueueFilter) {
 	return and(
 		inScope(filter),
 		inArray(ihcEncounters.status, [...filter.statuses]),
+		filter.companyId ? eq(ihcEncounters.companyId, filter.companyId) : undefined,
+		triageCondition(filter.triage),
 		timeInRange(ihcEncounters.checkedInAt, filter.range)
 	);
 }
@@ -219,6 +232,7 @@ export async function countEncountersByStatus(db: DbOrTx, filter: QueueFilter) {
 	const [row] = await db
 		.select({ total: count() })
 		.from(ihcEncounters)
+		.leftJoin(nursingAssessments, eq(nursingAssessments.encounterId, ihcEncounters.id))
 		.where(queueCondition(filter));
 	return row?.total ?? 0;
 }
@@ -226,6 +240,9 @@ export async function countEncountersByStatus(db: DbOrTx, filter: QueueFilter) {
 export type VisitHistoryFilter = CompanyScope & {
 	statuses: readonly EncounterStatus[];
 	patientId: number | null;
+	// Satu IHC pilihan user, di dalam scope-nya.
+	companyId: string | null;
+	outcome: Outcome | null;
 	search: string;
 	// Tanggal datang.
 	range: DateRange;
@@ -252,6 +269,8 @@ function historyCondition(filter: VisitHistoryFilter) {
 		inScope(filter),
 		inArray(ihcEncounters.status, [...filter.statuses]),
 		filter.patientId ? eq(ihcEncounters.patientId, filter.patientId) : undefined,
+		filter.companyId ? eq(ihcEncounters.companyId, filter.companyId) : undefined,
+		filter.outcome ? eq(ihcEncounters.outcome, filter.outcome) : undefined,
 		filter.search
 			? or(like(ihcEncounters.employeeNumber, pattern), like(patients.name, pattern))
 			: undefined,

@@ -24,7 +24,7 @@ export const patientUpdateSchema = z.object({
 });
 
 export const patientSchema = patientUpdateSchema.extend({
-	companyId: z.string().min(1, { error: 'Pilih klinik.' }).max(64),
+	companyId: z.string().min(1, { error: 'Pilih IHC.' }).max(64),
 	// Nama dan tanggal lahir yang sama dengan pasien lain harus dikonfirmasi petugas.
 	confirmDuplicate: z.boolean().default(false)
 });

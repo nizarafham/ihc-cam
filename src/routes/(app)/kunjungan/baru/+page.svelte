@@ -34,7 +34,7 @@
 					? {
 							title: 'Pindahkan pasien ke perusahaan ini dan mulai kunjungan?',
 							description:
-								'NIK dan bagian diganti dengan isian form. Riwayat kunjungan di perusahaan sebelumnya ikut terbaca oleh klinik ini.',
+								'NIK dan bagian diganti dengan isian form. Riwayat kunjungan di perusahaan sebelumnya ikut terbaca oleh IHC ini.',
 							label: 'Pindahkan dan mulai'
 						}
 					: { title: 'Daftarkan pasien dan mulai kunjungan?', label: 'Simpan dan mulai' },
@@ -54,8 +54,7 @@
 		actionData && 'duplicates' in actionData ? (actionData.duplicates as Duplicates) : undefined
 	);
 	const clinicLabel = $derived(
-		data.companies.find((company) => company.companyId === $formData.companyId)?.name ??
-			'Pilih klinik'
+		data.companies.find((company) => company.companyId === $formData.companyId)?.name ?? 'Pilih IHC'
 	);
 </script>
 
@@ -91,7 +90,7 @@
 					<Form.Field {form} name="companyId">
 						<Form.Control>
 							{#snippet children({ props })}
-								<Form.Label>Klinik</Form.Label>
+								<Form.Label>IHC</Form.Label>
 								<Select.Root
 									type="single"
 									name={props.name}

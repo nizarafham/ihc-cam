@@ -72,19 +72,19 @@ const REFERRAL = {
 const FINISH = { outcome: OUTCOME.DISCHARGED, closingNote: 'Istirahat', dueOn: '' };
 
 async function setup(tx: Tx, patient = BUDI) {
-	const clinic = await insertTestClinic(tx, 'CMP-001');
+	await insertTestClinic(tx, 'CMP-001');
 	const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 	const doctor = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 	const { id: encounterId } = await registerAndStartVisit(nurse, patient, context);
 	const to = ENCOUNTER_STATUS.WITH_DOCTOR;
 	await moveEncounter(doctor, encounterId, { to, reason: '' }, context);
-	return { nurse, doctor, encounterId, clinicCode: clinic.code };
+	return { nurse, doctor, encounterId };
 }
 
 describe('surat (D-66)', () => {
 	it('surat sakit tidak memuat diagnosis dan menghitung lama istirahat', async () => {
 		await withRollback(async (tx) => {
-			const { doctor, encounterId, clinicCode } = await setup(tx);
+			const { doctor, encounterId } = await setup(tx);
 			await saveSoap(doctor, encounterId, SOAP, context);
 			const { id: letterId, number } = await issueSickLeave(
 				doctor,
@@ -92,7 +92,7 @@ describe('surat (D-66)', () => {
 				SICK_LEAVE,
 				context
 			);
-			expect(number).toMatch(new RegExp(`^SS-${clinicCode}-\\d{8}-0001$`));
+			expect(number).toMatch(/^SS-CMP-001-\d{8}-0001$/);
 			expect(await findLetterId(number)).toBe(letterId);
 			const { content } = await getLetter(doctor, encounterId, letterId, context);
 			expect(content).toMatchObject({

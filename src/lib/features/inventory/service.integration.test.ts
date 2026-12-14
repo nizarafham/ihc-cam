@@ -4,7 +4,7 @@ import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { stockMinimums } from '#lib/server/db/schema/index.ts';
+import { itemPhotos, stockMinimums } from '#lib/server/db/schema/index.ts';
 import {
 	insertTestClinic,
 	insertTestItem,
@@ -14,7 +14,7 @@ import {
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { resolveBatches } from './batch.server.ts';
-import { LEDGER_TXN_TYPE, NO_BATCH } from './constants.ts';
+import { LEDGER_TXN_TYPE, NO_BATCH, STOCK_CONDITION } from './constants.ts';
 import { postLedger } from './ledger.server.ts';
 import { ADJUSTMENT_DIRECTION, type AdjustmentInput } from './schema.ts';
 import {
@@ -33,6 +33,12 @@ vi.mock('#lib/server/db/index.ts', async () => {
 });
 
 const context = { requestId: 'test' };
+const ALL_STOCK: Omit<Parameters<typeof getStock>[1], 'locationId'> = {
+	search: '',
+	condition: null,
+	below: null,
+	paging: TEST_LIST.paging
+};
 
 async function actorWith(tx: Tx, role: Role, companyId: string | null = null): Promise<Actor> {
 	const userId = await insertTestUser(tx);
@@ -88,8 +94,88 @@ describe('postAdjustment (D-58)', () => {
 				)
 			).rejects.toBeInstanceOf(ValidationError);
 
-			const stock = await getStock(actor, { locationId, search: '', paging: TEST_LIST.paging });
+			const stock = await getStock(actor, { locationId, ...ALL_STOCK });
 			expect(stock.rows.find((row) => row.itemId === itemId)?.qty).toBe(30);
+		});
+	});
+});
+
+describe('getStock', () => {
+	it('disaring per kondisi stok dan saldo kurang dari angka tertentu', async () => {
+		await withRollback(async (tx) => {
+			const actor = await actorWith(tx, ROLE.CAM_PHARMACIST);
+			const { locationId } = await insertTestClinic(tx, 'TEST-FILTER');
+			const [low, enough, emptied, noMinimum] = await Promise.all([
+				insertTestItem(tx),
+				insertTestItem(tx),
+				insertTestItem(tx),
+				insertTestItem(tx)
+			]);
+			// Berurutan: setiap panggilan service membuka savepoint di koneksi yang sama.
+			await setStockMinimum(actor, low.itemId, { locationId, minQty: 10 }, context);
+			await setStockMinimum(actor, enough.itemId, { locationId, minQty: 10 }, context);
+			const stockIn = async (
+				item: typeof low,
+				qty: number,
+				direction: AdjustmentInput['direction'] = ADJUSTMENT_DIRECTION.IN
+			) =>
+				postAdjustment(
+					actor,
+					adjustment({
+						locationId,
+						itemId: item.itemId,
+						itemUnitId: item.baseItemUnitId,
+						qty,
+						direction
+					})
+				);
+			await stockIn(low, 5);
+			await stockIn(enough, 10);
+			await stockIn(emptied, 3);
+			await stockIn(emptied, 3, ADJUSTMENT_DIRECTION.OUT);
+			await stockIn(noMinimum, 2);
+
+			const itemsOf = async (filter: Partial<typeof ALL_STOCK>) => {
+				const stock = await getStock(actor, { ...ALL_STOCK, ...filter, locationId });
+				const ids = stock.rows.map((row) => row.itemId).sort((a, b) => a - b);
+				expect(stock.total).toBe(ids.length);
+				return ids;
+			};
+			const sorted = (...items: (typeof low)[]) =>
+				items.map((item) => item.itemId).sort((a, b) => a - b);
+
+			expect(await itemsOf({ condition: STOCK_CONDITION.LOW })).toEqual(sorted(low));
+			expect(await itemsOf({ condition: STOCK_CONDITION.EMPTY })).toEqual(sorted(emptied));
+			expect(await itemsOf({ below: 6 })).toEqual(sorted(low, emptied, noMinimum));
+			expect(await itemsOf({ below: 6, condition: STOCK_CONDITION.LOW })).toEqual(sorted(low));
+		});
+	});
+
+	it('membawa versi foto item, supaya foto tampil di daftar stok (D-78)', async () => {
+		await withRollback(async (tx) => {
+			const actor = await actorWith(tx, ROLE.CAM_PHARMACIST);
+			const { locationId } = await insertTestClinic(tx, 'TEST-FOTO');
+			const [withPhoto, withoutPhoto] = await Promise.all([insertTestItem(tx), insertTestItem(tx)]);
+			await tx.insert(itemPhotos).values({
+				itemId: withPhoto.itemId,
+				contentType: 'image/jpeg',
+				sizeBytes: 3,
+				content: Buffer.from([0xff, 0xd8, 0xff]),
+				createdBy: actor.userId
+			});
+			const stockIn = (item: typeof withPhoto) =>
+				postAdjustment(
+					actor,
+					adjustment({ locationId, itemId: item.itemId, itemUnitId: item.baseItemUnitId, qty: 1 })
+				);
+			// Berurutan: setiap panggilan service membuka savepoint di koneksi yang sama.
+			await stockIn(withPhoto);
+			await stockIn(withoutPhoto);
+
+			const { rows } = await getStock(actor, { ...ALL_STOCK, locationId });
+			const versionOf = (itemId: number) => rows.find((row) => row.itemId === itemId)?.photoVersion;
+			expect(versionOf(withPhoto.itemId)).toEqual(expect.any(Number));
+			expect(versionOf(withoutPhoto.itemId)).toBeNull();
 		});
 	});
 });
@@ -152,8 +238,8 @@ describe('getLowStock (D-54)', () => {
 
 			const clinics = await search('test-cari');
 			expect(clinics.minimums.map(({ name, minQty }) => ({ name, minQty }))).toEqual([
-				{ name: 'Klinik TEST-CARI-A', minQty: 7 },
-				{ name: 'Klinik TEST-CARI-B', minQty: null }
+				{ name: 'IHC TEST-CARI-A', minQty: 7 },
+				{ name: 'IHC TEST-CARI-B', minQty: null }
 			]);
 			expect((await search('gudang')).minimums.map((row) => row.name)).toEqual([
 				'Gudang Farmasi CAM'
@@ -178,7 +264,7 @@ describe('getLowStock (D-54)', () => {
 				paging: TEST_LIST.paging
 			});
 			expect({ names: minimums.map((row) => row.name), total }).toEqual({
-				names: ['Klinik TEST-SCOPE-A'],
+				names: ['IHC TEST-SCOPE-A'],
 				total: 1
 			});
 		});
@@ -239,7 +325,7 @@ describe('akses lokasi', () => {
 			const other = await insertTestClinic(tx, 'TEST-DUA');
 
 			await expect(
-				getStock(nurse, { locationId: other.locationId, search: '', paging: TEST_LIST.paging })
+				getStock(nurse, { locationId: other.locationId, ...ALL_STOCK })
 			).rejects.toBeInstanceOf(NotFoundError);
 		});
 	});
@@ -281,9 +367,7 @@ describe('daftar stok', () => {
 			const actor = await actorWith(tx, ROLE.CAM_PHARMACIST);
 			const { locationId } = await insertTestClinic(tx, 'TEST-QUERY');
 			const queriesPerList = async () => [
-				await countQueries(() =>
-					getStock(actor, { locationId, search: '', paging: TEST_LIST.paging })
-				),
+				await countQueries(() => getStock(actor, { locationId, ...ALL_STOCK })),
 				await countQueries(() => getLedger(actor, { locationId, ...TEST_LIST })),
 				await countQueries(() => getLowStock(actor, TEST_LIST.paging))
 			];
@@ -293,9 +377,7 @@ describe('daftar stok', () => {
 			await stockedItems(tx, locationId, actor.userId, 49);
 			const many = await queriesPerList();
 
-			expect(
-				(await getStock(actor, { locationId, search: '', paging: TEST_LIST.paging })).total
-			).toBe(50);
+			expect((await getStock(actor, { locationId, ...ALL_STOCK })).total).toBe(50);
 			expect(many).toEqual(single);
 		});
 	});

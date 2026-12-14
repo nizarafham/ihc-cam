@@ -62,7 +62,7 @@ export async function dispense(
 		const { allocations, shortfall } = allocateFefo(stock, line.qtyBase, todayInJakarta());
 		if (shortfall > 0) {
 			throw new ValidationError(
-				`Stok ${line.item.name} di klinik tidak cukup. Tersisa ${line.qtyBase - shortfall} ${line.item.baseUnitName}.`
+				`Stok ${line.item.name} di IHC tidak cukup. Tersisa ${line.qtyBase - shortfall} ${line.item.baseUnitName}.`
 			);
 		}
 

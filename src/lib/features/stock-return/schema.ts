@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ihcFilterSchema } from '#lib/list-query.ts';
 import { RETURN_MAX_LINES, STOCK_RETURN_STATUSES, type StockReturnStatus } from './constants.ts';
 
 const quantity = z
@@ -9,7 +10,7 @@ const quantity = z
 
 // Satu baris per batch bersaldo di klinik; baris dengan jumlah 0 diabaikan. Jumlah dalam satuan dasar.
 export const stockReturnSchema = z.object({
-	locationId: z.number().int().positive({ error: 'Pilih klinik.' }),
+	locationId: z.number().int().positive({ error: 'Pilih IHC.' }),
 	reason: z.string().trim().min(1, { error: 'Alasan retur wajib diisi.' }).max(500),
 	lines: z
 		.array(
@@ -35,7 +36,9 @@ export const returnListQuerySchema = z.object({
 	status: z
 		.enum(STOCK_RETURN_STATUSES as [StockReturnStatus, ...StockReturnStatus[]])
 		.optional()
-		.catch(undefined)
+		.catch(undefined),
+	cari: z.string().trim().max(100).default('').catch(''),
+	ihc: ihcFilterSchema
 });
 
 export const returnContextQuerySchema = z.object({
