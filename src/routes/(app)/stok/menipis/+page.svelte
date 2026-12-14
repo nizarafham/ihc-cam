@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
@@ -8,6 +9,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formatNumber } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -19,7 +21,9 @@
 </svelte:head>
 
 <div class="space-y-4">
-	<PageHeader title="Stok Menipis" back={{ href: resolve('/(app)/stok'), label: 'Stok' }} />
+	<PageHeader title="Stok Menipis" back={{ href: resolve('/(app)/stok'), label: 'Stok' }}>
+		<ExportButtons report={REPORT.LOW_STOCK} total={data.total} />
+	</PageHeader>
 
 	{#if data.total === 0}
 		<EmptyState title="Tidak ada stok menipis" />

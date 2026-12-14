@@ -5,6 +5,7 @@
 	import StoreIcon from '@lucide/svelte/icons/store';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
@@ -23,6 +24,7 @@
 		type ItemType
 	} from '#lib/features/catalog/constants.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -49,6 +51,7 @@
 			<PlusIcon />
 			Tambah Item
 		</Button>
+		<ExportButtons report={REPORT.ITEMS} total={data.total} />
 		<FilterMenu fields={['jenis', 'cari']}>
 			<FilterSelect name="jenis" label="Jenis" options={typeOptions} allLabel="Semua jenis" />
 			<FilterSearch label="Kode, nama, atau nama generik" />

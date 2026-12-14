@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoDate } from '#lib/dates.ts';
+import { readListQuery } from '#lib/list-query.ts';
 import { LEDGER_TXN_TYPE, MANUAL_TXN_TYPES, STOCK_CONDITION } from './constants.ts';
 
 export const ADJUSTMENT_DIRECTION = { IN: 'IN', OUT: 'OUT' } as const;
@@ -18,6 +19,25 @@ export const ledgerListQuerySchema = z.object({
 	lokasi: optionalId,
 	item: optionalId
 });
+
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
+// Field query memakai .catch, jadi parse tidak pernah gagal.
+export function readStockQuery(params: URLSearchParams) {
+	const query = stockListQuerySchema.parse(Object.fromEntries(params));
+	const { paging } = readListQuery(params);
+	return {
+		locationId: query.lokasi,
+		search: query.cari,
+		condition: query.kondisi ?? null,
+		below: query.kurang ?? null,
+		paging
+	};
+}
+
+export function readLedgerQuery(params: URLSearchParams) {
+	const query = ledgerListQuerySchema.parse(Object.fromEntries(params));
+	return { ...readListQuery(params), locationId: query.lokasi, itemId: query.item };
+}
 
 export const adjustmentContextQuerySchema = z.object({
 	lokasi: optionalId,

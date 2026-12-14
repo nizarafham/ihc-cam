@@ -3,6 +3,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
@@ -21,6 +22,7 @@
 	} from '#lib/features/stock-return/constants.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
 	import { IHC_PARAM, SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -46,6 +48,7 @@
 				Buat Retur
 			</Button>
 		{/if}
+		<ExportButtons report={REPORT.STOCK_RETURNS} total={data.total} />
 		<FilterMenu fields={['cari', 'status', IHC_PARAM]}>
 			<FilterSearch label="Nomor retur" />
 			<FilterSelect name="status" label="Status" options={statusOptions} allLabel="Semua status" />

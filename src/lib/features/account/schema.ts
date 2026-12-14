@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readListQuery } from '#lib/list-query.ts';
 import { ROLE_SCOPE_KIND, ROLES, SCOPE_KIND, type Role } from './constants.ts';
 
 const roleField = z.enum(ROLES as [Role, ...Role[]], { error: 'Pilih role.' });
@@ -56,6 +57,13 @@ export const clinicStatusSchema = z.object({
 export const userListQuerySchema = z.object({
 	cari: z.string().trim().max(100).default('').catch('')
 });
+
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
+export function readUserListQuery(params: URLSearchParams) {
+	const { cari } = userListQuerySchema.parse(Object.fromEntries(params));
+	const { paging } = readListQuery(params);
+	return { search: cari, paging };
+}
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type AccessInput = z.infer<typeof accessSchema>;

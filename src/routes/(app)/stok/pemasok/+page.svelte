@@ -4,6 +4,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FormDialog from '#lib/components/shared/form-dialog.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
@@ -12,6 +13,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import SupplierForm from '#lib/features/purchasing/components/supplier-form.svelte';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -36,6 +38,7 @@
 				<SupplierForm data={data.form} onDone={close} />
 			{/snippet}
 		</FormDialog>
+		<ExportButtons report={REPORT.SUPPLIERS} total={data.total} />
 	</PageHeader>
 
 	{#if data.total === 0}

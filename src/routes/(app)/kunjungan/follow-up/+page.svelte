@@ -5,6 +5,7 @@
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import ReasonDialog from '#lib/components/shared/reason-dialog.svelte';
@@ -15,6 +16,7 @@
 	import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 	import { formatCalendarDate } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -30,7 +32,9 @@
 </svelte:head>
 
 <div class="space-y-4" data-sveltekit-preload-data="false">
-	<PageHeader title="Jadwal Kontrol" />
+	<PageHeader title="Jadwal Kontrol">
+		<ExportButtons report={REPORT.FOLLOW_UP} total={data.total} />
+	</PageHeader>
 
 	{#if data.total === 0}
 		<EmptyState title="Tidak ada jadwal kontrol" />

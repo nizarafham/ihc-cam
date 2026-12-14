@@ -1,6 +1,7 @@
 <script lang="ts">
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
@@ -10,6 +11,7 @@
 	import OutcomeBadge from '#lib/features/encounter/components/outcome-badge.svelte';
 	import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -24,6 +26,7 @@
 
 <div class="space-y-4">
 	<PageHeader title="Kunjungan IHC">
+		<ExportButtons report={REPORT.PIC_VISITS} total={data.total} />
 		<FilterMenu fields={['cari']}>
 			<FilterSearch label="NIK atau nama" />
 		</FilterMenu>

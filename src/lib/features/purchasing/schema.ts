@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoDate } from '#lib/dates.ts';
+import { readListQuery } from '#lib/list-query.ts';
 import { RECEIPT_MAX_LINES } from './constants.ts';
 
 const optionalText = (max: number) => z.string().trim().max(max).default('');
@@ -43,6 +44,12 @@ export const receiptSchema = z.object({
 export const receiptListQuerySchema = z.object({
 	cari: z.string().trim().max(100).default('').catch('')
 });
+
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
+export function readReceiptListQuery(params: URLSearchParams) {
+	const { cari } = receiptListQuerySchema.parse(Object.fromEntries(params));
+	return { ...readListQuery(params), search: cari };
+}
 
 export type SupplierInput = z.infer<typeof supplierSchema>;
 export type ReceiptLineInput = z.infer<typeof receiptLineSchema>;

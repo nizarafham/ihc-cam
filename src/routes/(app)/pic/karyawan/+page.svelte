@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
@@ -11,6 +12,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import WorkStatusBadge from '#lib/features/encounter/components/work-status-badge.svelte';
 	import { formatCalendarDate } from '#lib/format.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -34,6 +36,7 @@
 <!-- Tanpa preload: membuka riwayat MCU tercatat di audit, jadi hover tidak boleh memuatnya. -->
 <div class="space-y-4" data-sveltekit-preload-data="false">
 	<PageHeader title="Karyawan" subtitle={data.company?.companyName}>
+		<ExportButtons report={REPORT.PIC_EMPLOYEES} total={data.result?.total ?? 0} />
 		<FilterMenu fields={data.companies.length > 1 ? ['perusahaan', 'cari'] : ['cari']}>
 			{#if data.companies.length > 1}
 				<FilterSelect
@@ -62,7 +65,7 @@
 		<EmptyState title="Belum ada data karyawan" />
 	{:else}
 		{@const { employees, total } = data.result}
-		<ListTable {total} paging={data.paging}>
+		<ListTable {total} paging={data.paging} allowAll={false}>
 			<Table.Header>
 				<Table.Row>
 					<Table.Head>No.</Table.Head>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
@@ -12,6 +13,7 @@
 		OUTCOME_LABEL
 	} from '#lib/features/encounter/constants.ts';
 	import { IHC_PARAM } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -29,6 +31,7 @@
 
 <div class="space-y-4" data-sveltekit-preload-data="false">
 	<PageHeader title="Riwayat Kunjungan">
+		<ExportButtons report={REPORT.VISIT_HISTORY} total={data.total} />
 		<FilterMenu fields={['cari', 'status', 'hasil', IHC_PARAM]}>
 			<FilterSearch label="NIK atau nama" />
 			<FilterSelect name="status" label="Status" options={statusOptions} allLabel="Semua status" />

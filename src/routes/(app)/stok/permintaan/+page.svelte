@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import FileSpreadsheetIcon from '@lucide/svelte/icons/file-spreadsheet';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
@@ -26,6 +25,7 @@
 	} from '#lib/features/stock-request/constants.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
 	import { IHC_PARAM, SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -33,9 +33,6 @@
 
 	const canRequest = $derived(REQUESTER_ROLES.some((role) => data.roles.includes(role)));
 	const sort = $derived(data.paging.sort);
-	// Ekspor memakai query yang sama dengan daftar, jadi isinya sama dengan yang tampil (D-81).
-	const excelHref = $derived(`${resolve('/(app)/stok/permintaan/excel')}${page.url.search}`);
-	const printHref = $derived(`${resolve('/(app)/stok/permintaan/cetak')}${page.url.search}`);
 	const statusOptions = STOCK_REQUEST_STATUSES.map((status) => ({
 		value: status,
 		label: STOCK_REQUEST_STATUS_LABEL[status]
@@ -54,16 +51,7 @@
 				Buat Permintaan
 			</Button>
 		{/if}
-		{#if data.total > 0}
-			<Button href={excelHref} variant="secondary" download>
-				<FileSpreadsheetIcon />
-				Excel
-			</Button>
-			<Button href={printHref} variant="secondary">
-				<PrinterIcon />
-				PDF
-			</Button>
-		{/if}
+		<ExportButtons report={REPORT.STOCK_REQUESTS} total={data.total} />
 		<FilterMenu fields={['cari', 'status', IHC_PARAM]}>
 			<FilterSearch label="Nomor permintaan" />
 			<FilterSelect name="status" label="Status" options={statusOptions} allLabel="Semua status" />
@@ -74,7 +62,7 @@
 	{#if data.total === 0}
 		<EmptyState title="Belum ada permintaan" />
 	{:else}
-		<ListTable total={data.total} paging={data.paging} allowAll>
+		<ListTable total={data.total} paging={data.paging}>
 			<Table.Header>
 				<Table.Row>
 					<SortHead label="No." by={SORT_BY.NUMBER} {sort} />

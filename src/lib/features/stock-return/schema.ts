@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ihcFilterSchema } from '#lib/list-query.ts';
+import { ihcFilterSchema, readListQuery } from '#lib/list-query.ts';
 import { RETURN_MAX_LINES, STOCK_RETURN_STATUSES, type StockReturnStatus } from './constants.ts';
 
 const quantity = z
@@ -40,6 +40,18 @@ export const returnListQuerySchema = z.object({
 	cari: z.string().trim().max(100).default('').catch(''),
 	ihc: ihcFilterSchema
 });
+
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
+// Field query memakai .catch, jadi parse tidak pernah gagal.
+export function readReturnListQuery(params: URLSearchParams) {
+	const query = returnListQuerySchema.parse(Object.fromEntries(params));
+	return {
+		...readListQuery(params),
+		status: query.status ?? null,
+		search: query.cari,
+		companyId: query.ihc
+	};
+}
 
 export const returnContextQuerySchema = z.object({
 	lokasi: z.coerce.number().int().positive().optional().catch(undefined)

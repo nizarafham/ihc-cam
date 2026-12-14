@@ -149,7 +149,7 @@ test('permintaan stok: IHC dipilih lewat filter, Excel dan PDF berisi baris yang
 	});
 	// Tombol PDF di judul halaman ada sebelum tombol PDF surat jalan di tiap baris.
 	await main.getByRole('link', { name: 'PDF' }).first().click();
-	await expect(page).toHaveURL(/\/stok\/permintaan\/cetak\?.*ihc=CMP-001/);
+	await expect(page).toHaveURL(/\/laporan\/permintaan-stok\/cetak\?.*ihc=CMP-001/);
 	await expect(page.locator('body')).toHaveAttribute('data-printed', 'true');
 	await expect(page.getByText('IHC Contoh Satu', { exact: true }).first()).toBeVisible();
 	await expect(page.locator('tbody tr td:nth-child(2)')).toHaveText(shown);
@@ -160,4 +160,78 @@ test('permintaan stok: IHC dipilih lewat filter, Excel dan PDF berisi baris yang
 	await expect(page).toHaveURL(/tampil=semua/);
 	await expect(page.getByLabel('Baris per halaman')).toHaveText('Semua');
 	expect(await page.locator('tbody tr').count()).toBeGreaterThanOrEqual(shown.length);
+});
+
+test('riwayat kunjungan: pilihan "Semua", lalu Excel dan PDF memuat semua baris (D-81)', async ({
+	page
+}) => {
+	await login(page, 'perawat.satu@ihc.test');
+	await open(page, '/kunjungan/riwayat');
+	await page.getByLabel('Baris per halaman').click();
+	await page.getByRole('option', { name: 'Semua' }).click();
+	await expect(page).toHaveURL(/tampil=semua/);
+	const shown = await page.locator('tbody tr').count();
+	expect(shown).toBeGreaterThan(10);
+
+	const main = page.getByRole('main');
+	const download = page.waitForEvent('download');
+	await main.getByRole('link', { name: 'Excel' }).click();
+	expect((await download).suggestedFilename()).toMatch(
+		/^riwayat-kunjungan-\d{4}-\d{2}-\d{2}\.xlsx$/
+	);
+
+	await page.evaluate(() => {
+		window.print = () => document.body.setAttribute('data-printed', 'true');
+	});
+	await main.getByRole('link', { name: 'PDF' }).click();
+	await expect(page).toHaveURL(/\/laporan\/riwayat-kunjungan\/cetak\?tampil=semua/);
+	await expect(page.locator('body')).toHaveAttribute('data-printed', 'true');
+	await expect(page.getByText('Semua baris', { exact: true })).toBeVisible();
+	await expect(page.locator('tbody tr')).toHaveCount(shown);
+});
+
+// Setiap daftar punya laporan; dibuka dengan akun yang berhak melihat daftarnya.
+const REPORTS: [name: string, email: string, title: string][] = [
+	['kunjungan', 'perawat.satu@ihc.test', 'Kunjungan'],
+	['riwayat-kunjungan', 'perawat.satu@ihc.test', 'Riwayat Kunjungan'],
+	['jadwal-kontrol', 'perawat.satu@ihc.test', 'Jadwal Kontrol'],
+	['karyawan', 'pic.satu@ihc.test', 'Karyawan'],
+	['kunjungan-ihc', 'pic.satu@ihc.test', 'Kunjungan IHC'],
+	['obat-bhp', 'farmasi.cam@ihc.test', 'Obat dan BHP'],
+	['satuan', 'farmasi.cam@ihc.test', 'Satuan'],
+	['tindakan', 'admin.satu@ihc.test', 'Tindakan'],
+	['stok', 'perawat.satu@ihc.test', 'Stok'],
+	['stok-menipis', 'farmasi.cam@ihc.test', 'Stok Menipis'],
+	['riwayat-stok', 'farmasi.cam@ihc.test', 'Riwayat Stok'],
+	['pemasok', 'farmasi.cam@ihc.test', 'Pemasok'],
+	['penerimaan-barang', 'farmasi.cam@ihc.test', 'Penerimaan Barang'],
+	['permintaan-stok', 'perawat.satu@ihc.test', 'Permintaan Stok'],
+	['retur-stok', 'perawat.satu@ihc.test', 'Retur Stok'],
+	['pengguna', 'admin.satu@ihc.test', 'Pengguna'],
+	['ihc', 'superadmin@ihc.test', 'Daftar IHC'],
+	['audit-log', 'superadmin@ihc.test', 'Audit Log']
+];
+
+for (const [name, email, title] of REPORTS) {
+	test(`laporan ${name}: Excel dan PDF bisa dibuka (D-81)`, async ({ page }) => {
+		await login(page, email);
+		const excel = await page.request.get(`/laporan/${name}/excel`);
+		expect(excel.status()).toBe(200);
+		expect(excel.headers()['content-disposition']).toContain(`filename="${name}-`);
+		// File .xlsx adalah arsip zip.
+		expect((await excel.body()).subarray(0, 2).toString()).toBe('PK');
+
+		await page.addInitScript(() => {
+			window.print = () => document.body.setAttribute('data-printed', 'true');
+		});
+		await page.goto(`/laporan/${name}/cetak`);
+		await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
+		await expect(page.locator('body')).toHaveAttribute('data-printed', 'true');
+	});
+}
+
+test('laporan ikut hak akses daftarnya, dan nama laporan lain tidak ada', async ({ page }) => {
+	await login(page, 'perawat.satu@ihc.test');
+	expect((await page.request.get('/laporan/audit-log/excel')).status()).toBe(403);
+	expect((await page.request.get('/laporan/rekam-medis/excel')).status()).toBe(404);
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readListQuery } from '#lib/list-query.ts';
 import { ITEM_TYPES, MAX_PHOTO_BYTES, PHOTO_CONTENT_TYPES, type ItemType } from './constants.ts';
 
 const optionalText = (max: number) => z.string().trim().max(max).default('');
@@ -67,6 +68,14 @@ export const itemListQuerySchema = z.object({
 		.default('')
 		.catch('')
 });
+
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
+// Field query memakai .catch, jadi parse tidak pernah gagal.
+export function readItemListQuery(params: URLSearchParams) {
+	const { cari, jenis } = itemListQuerySchema.parse(Object.fromEntries(params));
+	const { paging } = readListQuery(params);
+	return { search: cari, itemType: jenis || null, paging };
+}
 
 export type UnitInput = z.infer<typeof unitSchema>;
 export type ItemInput = z.infer<typeof itemSchema>;

@@ -5,6 +5,7 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterNumber from '#lib/components/shared/filter-number.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
@@ -23,6 +24,7 @@
 	} from '#lib/features/inventory/constants.ts';
 	import { formatCalendarDate, formatNumber } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -64,6 +66,7 @@
 				Stok Awal dan Penyesuaian
 			</Button>
 		{/if}
+		<ExportButtons report={REPORT.STOCK} total={data.total} />
 		{#if data.locations.length > 0}
 			<FilterMenu fields={['lokasi', 'cari', 'kondisi', 'kurang']}>
 				{#if data.locations.length > 1}

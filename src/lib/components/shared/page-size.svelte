@@ -11,9 +11,12 @@
 	} from '#lib/list-query.ts';
 	import KeepParams from './keep-params.svelte';
 
-	// Pilihan jumlah baris per halaman. `allowAll` menambah pilihan "Semua" (lihat readListQuery).
-	let { paging, prefix, allowAll }: { paging: Paging; prefix?: string; allowAll?: boolean } =
-		$props();
+	// Pilihan jumlah baris per halaman, termasuk "Semua" kecuali `allowAll` false (lihat readListQuery).
+	let {
+		paging,
+		prefix,
+		allowAll = true
+	}: { paging: Paging; prefix?: string; allowAll?: boolean } = $props();
 
 	const pageParam = $derived(listParam(LIST_PARAM.PAGE, prefix));
 	const pageSizeParam = $derived(listParam(LIST_PARAM.PAGE_SIZE, prefix));

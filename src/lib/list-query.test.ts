@@ -30,11 +30,11 @@ describe('readListQuery', () => {
 		});
 	});
 
-	it('"Semua" hanya diterima daftar yang mengizinkannya', () => {
+	it('"Semua" diterima kecuali daftar yang mematikannya (D-81)', () => {
 		const params = new URLSearchParams('tampil=semua');
 
-		expect(readListQuery(params).paging.pageSize).toBe(10);
-		expect(readListQuery(params, undefined, { allowAll: true }).paging.pageSize).toBe(ALL_ROWS);
+		expect(readListQuery(params).paging.pageSize).toBe(ALL_ROWS);
+		expect(readListQuery(params, undefined, { allowAll: false }).paging.pageSize).toBe(10);
 	});
 });
 

@@ -3,6 +3,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
@@ -14,6 +15,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { ROLE_LABEL } from '#lib/features/account/constants.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -30,6 +32,7 @@
 			<PlusIcon />
 			Tambah Pengguna
 		</Button>
+		<ExportButtons report={REPORT.USERS} total={data.total} />
 		<FilterMenu fields={['cari']}>
 			<FilterSearch label="Nama atau email" />
 		</FilterMenu>

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isoDate, todayInJakarta } from '#lib/dates.ts';
-import { ihcFilterSchema } from '#lib/list-query.ts';
+import { ihcFilterSchema, readListQuery } from '#lib/list-query.ts';
 import {
 	ACTIVE_STATUSES,
 	DIAGNOSIS_KIND,
@@ -171,6 +171,29 @@ export const visitHistoryQuerySchema = z.object({
 	hasil: z.enum(OUTCOME).optional().catch(undefined),
 	ihc: ihcFilterSchema
 });
+
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
+// Field query memakai .catch, jadi parse tidak pernah gagal.
+export function readQueueQuery(params: URLSearchParams) {
+	const query = queueQuerySchema.parse(Object.fromEntries(params));
+	return {
+		...readListQuery(params),
+		status: query.status ?? null,
+		triage: query.triase ?? null,
+		companyId: query.ihc
+	};
+}
+
+export function readVisitHistoryQuery(params: URLSearchParams) {
+	const query = visitHistoryQuerySchema.parse(Object.fromEntries(params));
+	return {
+		...readListQuery(params),
+		search: query.cari,
+		status: query.status ?? null,
+		outcome: query.hasil ?? null,
+		companyId: query.ihc
+	};
+}
 
 export type AssessmentInput = z.infer<typeof assessmentSchema>;
 export type DiagnosisInput = z.infer<typeof diagnosisSchema>;

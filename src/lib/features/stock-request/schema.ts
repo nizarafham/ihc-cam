@@ -71,12 +71,12 @@ export const requestListQuerySchema = z.object({
 	ihc: ihcFilterSchema
 });
 
-// Dipakai daftar, ekspor Excel, dan cetak, supaya ketiganya memuat baris yang sama.
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
 // Field query memakai .catch, jadi parse tidak pernah gagal.
 export function readRequestListQuery(params: URLSearchParams) {
 	const query = requestListQuerySchema.parse(Object.fromEntries(params));
 	return {
-		...readListQuery(params, undefined, { allowAll: true }),
+		...readListQuery(params),
 		status: query.status ?? null,
 		search: query.cari,
 		companyId: query.ihc

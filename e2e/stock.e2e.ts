@@ -277,7 +277,8 @@ test('foto obat/BHP dikompres sampai maksimal 200 KB, tampil di daftar, dan bisa
 	await login(nurse, CLINIC_STAFF);
 	expect((await nurse.request.get(src)).status()).toBe(200);
 
-	await page.goto(`/obat?cari=${code}`);
+	// Tunggu hidrasi: klik sebelumnya tidak membuka pop-up.
+	await open(page, `/obat?cari=${code}`);
 	await page
 		.getByRole('row')
 		.filter({ hasText: code })

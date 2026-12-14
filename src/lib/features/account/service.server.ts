@@ -254,6 +254,13 @@ export async function listCompanyOptions(actor: Actor) {
 	});
 }
 
+// Nama IHC dari filter `ihc`, untuk ditulis di laporan. ID di luar scope actor tidak dijawab namanya.
+export async function companyNameFor(actor: Actor, companyId: string | null) {
+	if (!companyId) return null;
+	const companies = await listCompanyOptions(actor);
+	return companies.find((company) => company.companyId === companyId)?.name ?? companyId;
+}
+
 // Versi berhalaman dari listCompanyOptions, untuk tabel per perusahaan yang bisa panjang.
 export async function listCompanyOptionPage(
 	actor: Actor,

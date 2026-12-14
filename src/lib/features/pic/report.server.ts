@@ -1,0 +1,88 @@
+import { OUTCOME_LABEL } from '#lib/features/encounter/constants.ts';
+import { WORK_STATUS_LABEL } from '#lib/features/encounter/fitness.ts';
+import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
+import type { ListQuery, Paging } from '#lib/list-query.ts';
+import { buildReport, rangeFilter, textFilter, type ReportColumn } from '#lib/report.ts';
+import type { RequestContext } from '#lib/server/audit.ts';
+import type { Actor } from '#lib/server/authz.ts';
+import { ExternalServiceError, NotFoundError } from '#lib/server/errors.ts';
+import { listEmployees, listPicCompanies } from './employee.server.ts';
+import { listPicVisits } from './visit.server.ts';
+
+// Laporan daftar untuk PIC (D-81). Isinya sama dengan yang boleh dilihat PIC di layar (D-75).
+
+export async function employeeReport(
+	actor: Actor,
+	query: { companyId: string; search: string; paging: Paging },
+	context: RequestContext
+) {
+	const companies = await listPicCompanies(actor);
+	const company = companies.find((row) => row.companyId === query.companyId) ?? companies[0];
+	if (!company) throw new NotFoundError();
+	const result = await listEmployees(
+		actor,
+		{ companyId: company.companyId, search: query.search, paging: query.paging },
+		context
+	);
+	if (!result) throw new ExternalServiceError();
+
+	type Row = (typeof result.employees)[number];
+	const columns: ReportColumn<Row>[] = [
+		{ header: 'Nama', value: (row) => row.name, width: 28 },
+		{ header: 'NIK', value: (row) => row.employeeNumber, width: 16 },
+		{ header: 'Departemen', value: (row) => row.department },
+		{
+			header: 'MCU terakhir',
+			value: (row) => (row.latestMcu ? formatCalendarDate(row.latestMcu.mcuDate) : 'Belum ada')
+		},
+		{
+			header: 'Status kerja',
+			value: (row) => (row.latestMcu ? WORK_STATUS_LABEL[row.latestMcu.workStatus] : null),
+			width: 24
+		}
+	];
+	return buildReport({
+		title: 'Karyawan',
+		columns,
+		rows: result.employees,
+		total: result.total,
+		paging: query.paging,
+		filters: [
+			{ label: 'Perusahaan', value: company.companyName },
+			textFilter('NIK atau nama', query.search)
+		]
+	});
+}
+
+export async function picVisitReport(
+	actor: Actor,
+	query: ListQuery & { search: string },
+	context: RequestContext
+) {
+	const { visits, total } = await listPicVisits(actor, query, context);
+	type Row = (typeof visits)[number];
+	const columns: ReportColumn<Row>[] = [
+		{ header: 'Nama karyawan', value: (row) => row.patientName, width: 28 },
+		{ header: 'NIK', value: (row) => row.employeeNumber, width: 16 },
+		{ header: 'Departemen', value: (row) => row.department },
+		{ header: 'Tanggal', value: (row) => formatDateTime(row.checkedInAt) },
+		{ header: 'Hasil', value: (row) => (row.outcome ? OUTCOME_LABEL[row.outcome] : null) },
+		{ header: 'Istirahat (hari)', value: (row) => row.rest?.restDays ?? null, width: 16 },
+		{
+			header: 'Masa istirahat',
+			value: (row) =>
+				row.rest
+					? `${formatCalendarDate(row.rest.restFrom)} s.d. ${formatCalendarDate(row.rest.restUntil)}`
+					: null,
+			width: 28
+		}
+	];
+	return buildReport({
+		title: 'Kunjungan IHC',
+		columns,
+		rows: visits,
+		total,
+		paging: query.paging,
+		filters: [textFilter('NIK atau nama', query.search), rangeFilter('Tanggal', query.range)]
+	});
+}

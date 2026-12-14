@@ -14,8 +14,9 @@ export const LIST_PARAM = {
 
 export const PAGE_SIZES: readonly number[] = [5, 10, 15, 20];
 const DEFAULT_PAGE_SIZE = 10;
-// Pilihan "Semua" di jumlah baris. Hanya daftar yang memintanya lewat `allowAll` yang menerimanya,
-// supaya daftar besar seperti ledger tidak bisa diminta utuh lewat URL.
+// Pilihan "Semua" di jumlah baris, supaya laporan bisa memuat seluruh hasil filter (D-81).
+// Daftar yang tidak boleh diminta utuh mematikannya lewat `allowAll: false`: audit log karena
+// isinya terus bertambah, dan daftar karyawan karena API medicalcitra paling banyak 100 baris.
 export const PAGE_SIZE_ALL = 'semua';
 export const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
@@ -83,11 +84,11 @@ export function readSearch(params: QueryParams, prefix: string): string {
 export function readListQuery(
 	params: QueryParams,
 	prefix?: string,
-	options: { allowAll?: boolean } = {}
+	{ allowAll = true }: { allowAll?: boolean } = {}
 ): ListQuery {
 	const raw = Object.fromEntries(prefix ? ownParams(params, prefix) : params);
 	const query = listParamSchema.parse(raw);
-	const showAll = options.allowAll === true && raw[LIST_PARAM.PAGE_SIZE] === PAGE_SIZE_ALL;
+	const showAll = allowAll && raw[LIST_PARAM.PAGE_SIZE] === PAGE_SIZE_ALL;
 	return {
 		paging: {
 			page: query.halaman,

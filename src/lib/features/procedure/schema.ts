@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readListQuery } from '#lib/list-query.ts';
 
 export const procedureSchema = z.object({
 	code: z.string().trim().min(1, { error: 'Kode wajib diisi.' }).max(32),
@@ -32,6 +33,13 @@ export const cancelProcedureSchema = z.object({
 export const procedureListQuerySchema = z.object({
 	cari: z.string().trim().max(100).default('').catch('')
 });
+
+// Dipakai daftar dan laporannya (D-81), supaya keduanya memuat baris yang sama.
+export function readProcedureListQuery(params: URLSearchParams) {
+	const { cari } = procedureListQuerySchema.parse(Object.fromEntries(params));
+	const { paging } = readListQuery(params);
+	return { search: cari, paging };
+}
 
 export type ProcedureInput = z.infer<typeof procedureSchema>;
 export type PerformProcedureInput = z.infer<typeof performProcedureSchema>;

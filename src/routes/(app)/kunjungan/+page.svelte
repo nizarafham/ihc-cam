@@ -4,6 +4,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
@@ -27,6 +28,7 @@
 	import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 	import { formatDateTime, formatDuration } from '#lib/format.ts';
 	import { IHC_PARAM, SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -62,6 +64,7 @@
 				Kunjungan Baru
 			</Button>
 		{/if}
+		<ExportButtons report={REPORT.VISIT_QUEUE} total={data.total} />
 		<FilterMenu fields={['triase', 'status', IHC_PARAM]}>
 			<FilterSelect name="triase" label="Triase" options={triageOptions} allLabel="Semua triase" />
 			<FilterSelect name="status" label="Status" options={statusOptions} allLabel="Semua status" />

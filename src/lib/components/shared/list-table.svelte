@@ -15,7 +15,7 @@
 		children: Snippet;
 	};
 
-	let { total, paging, prefix, allowAll, children }: Props = $props();
+	let { total, paging, prefix, allowAll = true, children }: Props = $props();
 </script>
 
 <div class="space-y-3">

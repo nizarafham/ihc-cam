@@ -141,6 +141,41 @@
 	}
 }
 
+/* Isi halaman di layar lebar tampil seperti zoom 75%, sidebar tetap ukuran penuh.
+   Utilitas Tailwind membaca variabel ukuran ini saat dipakai, misalnya calc(var(--spacing) * 4),
+   jadi cukup diatur di sini. Nilai dasarnya sama dengan bawaan Tailwind. Pop-up ikut mengecil
+   karena ditempel di body. Di HP dan di cetakan tetap ukuran penuh. */
+@layer base {
+	body,
+	[data-slot='sidebar'] {
+		--content-scale: 1;
+		--spacing: calc(0.25rem * var(--content-scale));
+		--text-xs: calc(0.75rem * var(--content-scale));
+		--text-sm: calc(0.875rem * var(--content-scale));
+		--text-base: calc(1rem * var(--content-scale));
+		--text-lg: calc(1.125rem * var(--content-scale));
+		--text-xl: calc(1.25rem * var(--content-scale));
+		--text-2xl: calc(1.5rem * var(--content-scale));
+		--text-3xl: calc(1.875rem * var(--content-scale));
+		--container-xs: calc(20rem * var(--content-scale));
+		--container-sm: calc(24rem * var(--content-scale));
+		--container-md: calc(28rem * var(--content-scale));
+		--container-lg: calc(32rem * var(--content-scale));
+		--container-xl: calc(36rem * var(--content-scale));
+		--container-2xl: calc(42rem * var(--content-scale));
+		--container-3xl: calc(48rem * var(--content-scale));
+		--container-4xl: calc(56rem * var(--content-scale));
+		--container-5xl: calc(64rem * var(--content-scale));
+		--container-7xl: calc(80rem * var(--content-scale));
+		font-size: var(--text-base);
+	}
+	@media screen and (min-width: 48rem) {
+		body {
+			--content-scale: 0.75;
+		}
+	}
+}
+
 /* Di luar @layer, supaya menang atas rata kiri bawaan komponen tabel. */
 [data-slot='table'] :is(th, td, input) {
 	text-align: center;

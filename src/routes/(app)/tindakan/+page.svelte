@@ -4,6 +4,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FormDialog from '#lib/components/shared/form-dialog.svelte';
@@ -15,6 +16,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import ProcedureForm from '#lib/features/procedure/components/procedure-form.svelte';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -39,6 +41,7 @@
 				<ProcedureForm data={data.form} onDone={close} />
 			{/snippet}
 		</FormDialog>
+		<ExportButtons report={REPORT.PROCEDURES} total={data.total} />
 		<FilterMenu fields={['cari']}>
 			<FilterSearch label="Kode atau nama" />
 		</FilterMenu>

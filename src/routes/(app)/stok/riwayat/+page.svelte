@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import DateHead from '#lib/components/shared/date-head.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSelect from '#lib/components/shared/filter-select.svelte';
 	import ListTable from '#lib/components/shared/list-table.svelte';
@@ -18,6 +19,7 @@
 	} from '#lib/features/inventory/constants.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -42,6 +44,7 @@
 
 <div class="space-y-4">
 	<PageHeader title="Riwayat Stok" back={{ href: resolve('/(app)/stok'), label: 'Stok' }}>
+		<ExportButtons report={REPORT.LEDGER} total={data.total} />
 		<FilterMenu fields={['lokasi', 'item']}>
 			<FilterSelect
 				name="lokasi"

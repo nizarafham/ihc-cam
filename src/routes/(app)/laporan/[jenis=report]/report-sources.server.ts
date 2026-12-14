@@ -1,0 +1,147 @@
+import { resolve } from '$app/paths';
+import { ROLE, ROLES_MANAGING_USERS, type Role } from '#lib/features/account/constants.ts';
+import { clinicReport, userReport } from '#lib/features/account/report.server.ts';
+import { readUserListQuery } from '#lib/features/account/schema.ts';
+import { auditLogReport } from '#lib/features/audit/report.server.ts';
+import { readAuditLogQuery } from '#lib/features/audit/schema.ts';
+import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
+import { itemReport, unitReport } from '#lib/features/catalog/report.server.ts';
+import { readItemListQuery } from '#lib/features/catalog/schema.ts';
+import {
+	followUpReport,
+	queueReport,
+	visitHistoryReport
+} from '#lib/features/encounter/report.server.ts';
+import { readQueueQuery, readVisitHistoryQuery } from '#lib/features/encounter/schema.ts';
+import { STOCK_MANAGER_ROLES, STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
+import {
+	ledgerReport,
+	lowStockReport,
+	stockReport
+} from '#lib/features/inventory/report.server.ts';
+import { readLedgerQuery, readStockQuery } from '#lib/features/inventory/schema.ts';
+import { RECORD_VIEWER_ROLES } from '#lib/features/patient/constants.ts';
+import { PIC_ROLES } from '#lib/features/pic/constants.ts';
+import { employeeReport, picVisitReport } from '#lib/features/pic/report.server.ts';
+import { readEmployeeListQuery, readPicVisitQuery } from '#lib/features/pic/schema.ts';
+import { PROCEDURE_MANAGER_ROLES } from '#lib/features/procedure/constants.ts';
+import { procedureReport } from '#lib/features/procedure/report.server.ts';
+import { readProcedureListQuery } from '#lib/features/procedure/schema.ts';
+import {
+	RECEIPT_VIEWER_ROLES,
+	SUPPLIER_MANAGER_ROLES
+} from '#lib/features/purchasing/constants.ts';
+import { receiptReport, supplierReport } from '#lib/features/purchasing/report.server.ts';
+import { readReceiptListQuery } from '#lib/features/purchasing/schema.ts';
+import { REQUEST_VIEWER_ROLES } from '#lib/features/stock-request/constants.ts';
+import { requestReport } from '#lib/features/stock-request/report.server.ts';
+import { readRequestListQuery } from '#lib/features/stock-request/schema.ts';
+import { RETURN_VIEWER_ROLES } from '#lib/features/stock-return/constants.ts';
+import { returnReport } from '#lib/features/stock-return/report.server.ts';
+import { readReturnListQuery } from '#lib/features/stock-return/schema.ts';
+import { readListQuery } from '#lib/list-query.ts';
+import { REPORT, type Report, type ReportName } from '#lib/report.ts';
+import type { RequestContext } from '#lib/server/audit.ts';
+import type { Actor } from '#lib/server/authz.ts';
+
+// Setiap laporan memakai role, pembaca query, dan service yang sama dengan halaman daftarnya,
+// jadi isi dan hak aksesnya ikut daftar itu (D-81).
+type ReportSource = {
+	roles: Role | readonly Role[];
+	// Halaman daftar asal, untuk tombol kembali di halaman cetak.
+	listHref: () => string;
+	build: (actor: Actor, params: URLSearchParams, context: RequestContext) => Promise<Report>;
+};
+
+export const REPORT_SOURCES: Record<ReportName, ReportSource> = {
+	[REPORT.VISIT_QUEUE]: {
+		roles: RECORD_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/kunjungan'),
+		build: (actor, params) => queueReport(actor, readQueueQuery(params))
+	},
+	[REPORT.VISIT_HISTORY]: {
+		roles: RECORD_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/kunjungan/riwayat'),
+		build: (actor, params) => visitHistoryReport(actor, readVisitHistoryQuery(params))
+	},
+	[REPORT.FOLLOW_UP]: {
+		roles: RECORD_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/kunjungan/follow-up'),
+		build: (actor, params) => followUpReport(actor, readListQuery(params))
+	},
+	[REPORT.PIC_EMPLOYEES]: {
+		roles: PIC_ROLES,
+		listHref: () => resolve('/(app)/pic/karyawan'),
+		build: (actor, params, context) => employeeReport(actor, readEmployeeListQuery(params), context)
+	},
+	[REPORT.PIC_VISITS]: {
+		roles: PIC_ROLES,
+		listHref: () => resolve('/(app)/pic/kunjungan'),
+		build: (actor, params, context) => picVisitReport(actor, readPicVisitQuery(params), context)
+	},
+	[REPORT.ITEMS]: {
+		roles: CATALOG_MANAGER_ROLES,
+		listHref: () => resolve('/(app)/obat'),
+		build: (_actor, params) => itemReport(readItemListQuery(params))
+	},
+	[REPORT.UNITS]: {
+		roles: CATALOG_MANAGER_ROLES,
+		listHref: () => resolve('/(app)/obat/satuan'),
+		build: (_actor, params) => unitReport(readListQuery(params).paging)
+	},
+	[REPORT.PROCEDURES]: {
+		roles: PROCEDURE_MANAGER_ROLES,
+		listHref: () => resolve('/(app)/tindakan'),
+		build: (_actor, params) => procedureReport(readProcedureListQuery(params))
+	},
+	[REPORT.STOCK]: {
+		roles: STOCK_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/stok'),
+		build: (actor, params) => stockReport(actor, readStockQuery(params))
+	},
+	[REPORT.LOW_STOCK]: {
+		roles: STOCK_MANAGER_ROLES,
+		listHref: () => resolve('/(app)/stok/menipis'),
+		build: (actor, params) => lowStockReport(actor, readListQuery(params).paging)
+	},
+	[REPORT.LEDGER]: {
+		roles: STOCK_MANAGER_ROLES,
+		listHref: () => resolve('/(app)/stok/riwayat'),
+		build: (actor, params) => ledgerReport(actor, readLedgerQuery(params))
+	},
+	[REPORT.SUPPLIERS]: {
+		roles: SUPPLIER_MANAGER_ROLES,
+		listHref: () => resolve('/(app)/stok/pemasok'),
+		build: (_actor, params) => supplierReport(readListQuery(params).paging)
+	},
+	[REPORT.RECEIPTS]: {
+		roles: RECEIPT_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/stok/penerimaan'),
+		build: (_actor, params) => receiptReport(readReceiptListQuery(params))
+	},
+	[REPORT.STOCK_REQUESTS]: {
+		roles: REQUEST_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/stok/permintaan'),
+		build: (actor, params) => requestReport(actor, readRequestListQuery(params))
+	},
+	[REPORT.STOCK_RETURNS]: {
+		roles: RETURN_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/stok/retur'),
+		build: (actor, params) => returnReport(actor, readReturnListQuery(params))
+	},
+	[REPORT.USERS]: {
+		roles: ROLES_MANAGING_USERS,
+		listHref: () => resolve('/(app)/admin/pengguna'),
+		build: (actor, params) => userReport(actor, readUserListQuery(params))
+	},
+	[REPORT.CLINICS]: {
+		roles: ROLE.SUPERADMIN,
+		listHref: () => resolve('/(app)/admin/ihc'),
+		build: (_actor, params) => clinicReport(readListQuery(params).paging)
+	},
+	[REPORT.AUDIT_LOG]: {
+		roles: ROLE.SUPERADMIN,
+		listHref: () => resolve('/(app)/admin/audit'),
+		build: (_actor, params) => auditLogReport(readAuditLogQuery(params))
+	}
+};
