@@ -104,6 +104,14 @@ export async function countReturns(db: DbOrTx, filter: ReturnFilter) {
 	return row?.total ?? 0;
 }
 
+export async function countByStatus(db: DbOrTx, status: StockReturnStatus) {
+	const [row] = await db
+		.select({ total: count() })
+		.from(stockReturns)
+		.where(eq(stockReturns.status, status));
+	return row?.total ?? 0;
+}
+
 export async function findReturnById(db: DbOrTx, returnId: number) {
 	const [row] = await db
 		.select({
@@ -114,6 +122,7 @@ export async function findReturnById(db: DbOrTx, returnId: number) {
 			companyId: clinics.companyId,
 			clinicName: clinics.name,
 			reason: stockReturns.reason,
+			sentBy: stockReturns.sentBy,
 			sentAt: stockReturns.sentAt,
 			senderName: senders.name,
 			receivedAt: stockReturns.receivedAt,

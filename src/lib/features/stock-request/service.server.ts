@@ -1,5 +1,6 @@
 import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { grantCoversCompany, grantsForRoles } from '#lib/features/account/grants.ts';
+import { listActiveUserIds } from '#lib/features/account/service.server.ts';
 import { resolveUnitLines } from '#lib/features/catalog/lookup.server.ts';
 import { findCompanyPrices } from '#lib/features/catalog/price.server.ts';
 import {
@@ -16,6 +17,14 @@ import {
 } from '#lib/features/inventory/location.server.ts';
 import { listLocations } from '#lib/features/inventory/service.server.ts';
 import { listBatchesByIds, listBatchStock } from '#lib/features/inventory/stock.server.ts';
+import {
+	requestApproved,
+	requestReceived,
+	requestRejected,
+	requestShipped,
+	requestSubmitted
+} from '#lib/features/notification/messages.ts';
+import { notify } from '#lib/features/notification/notify.server.ts';
 import { todayInJakarta } from '#lib/dates.ts';
 import { toCents } from '#lib/money.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
@@ -155,6 +164,25 @@ export async function listRequests(
 	return { requests, total };
 }
 
+// Menunggu Farmasi CAM: perlu ditinjau, dan perlu dikirim (D-83).
+export async function countRequestsToProcess() {
+	const [toReview, toShip] = await Promise.all([
+		repository.countByStatus(db, { status: STOCK_REQUEST_STATUS.SUBMITTED, locationIds: null }),
+		repository.countByStatus(db, { status: STOCK_REQUEST_STATUS.APPROVED, locationIds: null })
+	]);
+	return { toReview, toShip };
+}
+
+// Menunggu klinik dalam scope actor mengonfirmasi barang sampai (D-83).
+export async function countShipmentsToReceive(actor: Actor): Promise<number> {
+	const locations = await listRequestLocations(actor);
+	if (locations.length === 0) return 0;
+	return repository.countByStatus(db, {
+		status: STOCK_REQUEST_STATUS.SHIPPED,
+		locationIds: locations.map((location) => location.id)
+	});
+}
+
 // Nomor di URL diubah ke id. Hak lihat tetap dicek getRequest.
 export async function findRequestId(number: string): Promise<number> {
 	const id = await repository.findRequestIdByNumber(db, number);
@@ -276,6 +304,12 @@ export async function createRequest(
 			AUDIT_ACTION.SUBMITTED,
 			{ number, itemCount: lines.length }
 		);
+		await notify(
+			tx,
+			actor,
+			await listActiveUserIds(tx, { role: ROLE.CAM_PHARMACIST, companyId: null }),
+			requestSubmitted({ number, clinicName: location.clinicName ?? location.companyId })
+		);
 		return { id: requestId, number };
 	});
 }
@@ -332,6 +366,12 @@ export async function reviewRequest(
 			request,
 			isApproval ? AUDIT_ACTION.APPROVED : AUDIT_ACTION.REJECTED,
 			{ reason: input.reason || null, approved: isApproval ? lines : undefined }
+		);
+		await notify(
+			tx,
+			actor,
+			[request.requestedBy],
+			isApproval ? requestApproved(request.number) : requestRejected(request.number)
 		);
 	});
 }
@@ -480,6 +520,13 @@ export async function shipRequest(
 			reason: input.reason || null,
 			shipped: lines.map(({ requestItemId, batchId, qty }) => ({ requestItemId, batchId, qty }))
 		});
+		// Siapa pun di klinik itu boleh menerima barangnya, bukan hanya pengaju.
+		await notify(
+			tx,
+			actor,
+			await listActiveUserIds(tx, { role: ROLE.CLINIC_STAFF, companyId: request.companyId }),
+			requestShipped(request.number)
+		);
 	});
 }
 
@@ -528,8 +575,8 @@ export async function receiveRequest(
 				actorUserId: actor.userId
 			}))
 		);
-		await audit(tx, actor, context, request, AUDIT_ACTION.RECEIVED, {
-			shortfall: rows.reduce((sum, row) => sum + row.qtyShippedBase - row.qty, 0)
-		});
+		const shortfall = rows.reduce((sum, row) => sum + row.qtyShippedBase - row.qty, 0);
+		await audit(tx, actor, context, request, AUDIT_ACTION.RECEIVED, { shortfall });
+		await notify(tx, actor, [request.shippedBy], requestReceived(request, shortfall));
 	});
 }

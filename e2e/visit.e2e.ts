@@ -587,10 +587,10 @@ test('beranda klinik menampilkan angka ringkas; Admin IHC tanpa tautan ke rekam 
 	await login(staff, STAFF_SATU);
 	await expect(staff.getByText('Ringkasan IHC')).toBeVisible();
 	await expect(staff.getByText('Menunggu dokter')).toBeVisible();
-	await expect(staff.getByRole('link', { name: 'Lihat' })).toHaveCount(4);
+	await expect(staff.getByRole('link', { name: 'Lihat', exact: true })).toHaveCount(4);
 
 	const admin = await browser.newPage();
 	await login(admin, ADMIN_SATU);
 	await expect(admin.getByText('Kontrol jatuh tempo')).toBeVisible();
-	await expect(admin.getByRole('link', { name: 'Lihat' })).toHaveCount(0);
+	await expect(admin.getByRole('link', { name: 'Lihat', exact: true })).toHaveCount(0);
 });

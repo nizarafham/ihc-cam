@@ -1,5 +1,6 @@
-import type { Role } from '#lib/features/account/constants.ts';
+import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { grantsForRoles } from '#lib/features/account/grants.ts';
+import { listActiveUserIds } from '#lib/features/account/service.server.ts';
 import { loadItems } from '#lib/features/catalog/lookup.server.ts';
 import {
 	LEDGER_TXN_TYPE,
@@ -14,6 +15,8 @@ import {
 } from '#lib/features/inventory/location.server.ts';
 import { getLocationBatches, listLocations } from '#lib/features/inventory/service.server.ts';
 import { listBatchesByIds } from '#lib/features/inventory/stock.server.ts';
+import { returnReceived, returnSent } from '#lib/features/notification/messages.ts';
+import { notify } from '#lib/features/notification/notify.server.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
 import { listWindow, type ListQuery } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
@@ -85,6 +88,11 @@ export async function listReturns(
 			.map(({ unitName, qty }) => ({ unitName, qty }))
 	}));
 	return { returns, total };
+}
+
+// Retur yang masih di jalan dan menunggu diterima Farmasi CAM (D-83).
+export async function countReturnsToReceive(): Promise<number> {
+	return repository.countByStatus(db, STOCK_RETURN_STATUS.SENT);
 }
 
 // Di luar scope dijawab 404 (ERR-17).
@@ -210,6 +218,12 @@ export async function sendReturn(
 			companyId: location.companyId,
 			after: { number, reason: input.reason, lineCount: lines.length }
 		});
+		await notify(
+			tx,
+			actor,
+			await listActiveUserIds(tx, { role: ROLE.CAM_PHARMACIST, companyId: null }),
+			returnSent({ number, clinicName: location.clinicName ?? location.companyId })
+		);
 		return { id: returnId, number };
 	});
 }
@@ -265,13 +279,15 @@ export async function receiveReturn(
 				actorUserId: actor.userId
 			}))
 		);
+		const shortfall = rows.reduce((sum, row) => sum + row.qtySentBase - row.qty, 0);
 		await recordAudit(tx, {
 			...auditActor(actor, context),
 			action: AUDIT_ACTION.RECEIVED,
 			entityType: AUDIT_ENTITY.STOCK_RETURN,
 			entityId: String(returnId),
 			companyId: stockReturn.companyId,
-			after: { shortfall: rows.reduce((sum, row) => sum + row.qtySentBase - row.qty, 0) }
+			after: { shortfall }
 		});
+		await notify(tx, actor, [stockReturn.sentBy], returnReceived(stockReturn.number, shortfall));
 	});
 }

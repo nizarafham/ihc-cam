@@ -4,7 +4,7 @@ import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { itemPhotos, stockMinimums } from '#lib/server/db/schema/index.ts';
+import { inventoryItems, itemPhotos, stockMinimums } from '#lib/server/db/schema/index.ts';
 import {
 	insertTestClinic,
 	insertTestItem,
@@ -18,6 +18,7 @@ import { LEDGER_TXN_TYPE, NO_BATCH, STOCK_CONDITION } from './constants.ts';
 import { postLedger } from './ledger.server.ts';
 import { ADJUSTMENT_DIRECTION, type AdjustmentInput } from './schema.ts';
 import {
+	countClinicLowStock,
 	countLowStock,
 	getLedger,
 	getLowStock,
@@ -148,6 +149,46 @@ describe('getStock', () => {
 			expect(await itemsOf({ condition: STOCK_CONDITION.EMPTY })).toEqual(sorted(emptied));
 			expect(await itemsOf({ below: 6 })).toEqual(sorted(low, emptied, noMinimum));
 			expect(await itemsOf({ below: 6, condition: STOCK_CONDITION.LOW })).toEqual(sorted(low));
+		});
+	});
+
+	it('menampilkan item yang belum pernah masuk jika minimumnya diatur, sama dengan angka stok menipis (AC-INV-02, D-83)', async () => {
+		await withRollback(async (tx) => {
+			const pharmacist = await actorWith(tx, ROLE.CAM_PHARMACIST);
+			const nurse = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-MINIMUM');
+			const { locationId } = await insertTestClinic(tx, 'TEST-MINIMUM');
+			const other = await insertTestClinic(tx, 'TEST-MINIMUM-LAIN');
+			const [neverStocked, inactive, withoutMinimum] = await Promise.all([
+				insertTestItem(tx),
+				insertTestItem(tx),
+				insertTestItem(tx)
+			]);
+			await tx.insert(stockMinimums).values([
+				{ itemId: neverStocked.itemId, locationId, minQty: 10 },
+				{ itemId: neverStocked.itemId, locationId: other.locationId, minQty: 10 },
+				{ itemId: inactive.itemId, locationId, minQty: 10 },
+				{ itemId: withoutMinimum.itemId, locationId, minQty: 0 }
+			]);
+			await tx
+				.update(inventoryItems)
+				.set({ isActive: false })
+				.where(eq(inventoryItems.id, inactive.itemId));
+
+			const rowsOf = async (condition: typeof ALL_STOCK.condition) => {
+				const stock = await getStock(pharmacist, { ...ALL_STOCK, condition, locationId });
+				expect(stock.total).toBe(stock.rows.length);
+				return stock.rows.map(({ itemId, qty, minQty, isLow }) => ({ itemId, qty, minQty, isLow }));
+			};
+			const expected = [{ itemId: neverStocked.itemId, qty: 0, minQty: 10, isLow: true }];
+			expect(await rowsOf(null)).toEqual(expected);
+			expect(await rowsOf(STOCK_CONDITION.LOW)).toEqual(expected);
+
+			// Perawat hanya melihat stok menipis IHC-nya sendiri, sebanyak angkanya di menu.
+			const lowStock = await getLowStock(nurse, TEST_LIST.paging);
+			expect(lowStock.rows.map((row) => [row.locationId, row.itemId])).toEqual([
+				[locationId, neverStocked.itemId]
+			]);
+			expect(await countClinicLowStock(nurse)).toBe(1);
 		});
 	});
 

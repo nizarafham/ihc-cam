@@ -117,7 +117,7 @@ export const REPORT_SOURCES: Record<ReportName, ReportSource> = {
 		build: (actor, params) => stockReport(actor, readStockQuery(params))
 	},
 	[REPORT.LOW_STOCK]: {
-		roles: STOCK_MANAGER_ROLES,
+		roles: STOCK_VIEWER_ROLES,
 		listHref: () => resolve('/(app)/stok/menipis'),
 		build: (actor, params) => lowStockReport(actor, readListQuery(params).paging)
 	},

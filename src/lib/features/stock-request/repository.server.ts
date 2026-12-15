@@ -103,6 +103,23 @@ export async function countRequests(db: DbOrTx, filter: RequestListFilter) {
 	return row?.total ?? 0;
 }
 
+// locationIds null berarti semua IHC.
+export async function countByStatus(
+	db: DbOrTx,
+	{ status, locationIds }: { status: StockRequestStatus; locationIds: number[] | null }
+) {
+	const [row] = await db
+		.select({ total: count() })
+		.from(stockRequests)
+		.where(
+			and(
+				eq(stockRequests.status, status),
+				locationIds ? inArray(stockRequests.locationId, locationIds) : undefined
+			)
+		);
+	return row?.total ?? 0;
+}
+
 export async function findRequestIdByNumber(db: DbOrTx, number: string) {
 	const [row] = await db
 		.select({ id: stockRequests.id })
@@ -122,11 +139,13 @@ export async function findRequestById(db: DbOrTx, requestId: number) {
 			companyName: clinics.companyName,
 			clinicName: clinics.name,
 			note: stockRequests.note,
+			requestedBy: stockRequests.requestedBy,
 			requestedAt: stockRequests.requestedAt,
 			requesterName: requesters.name,
 			reviewedAt: stockRequests.reviewedAt,
 			reviewerName: reviewers.name,
 			reviewReason: stockRequests.reviewReason,
+			shippedBy: stockRequests.shippedBy,
 			shippedAt: stockRequests.shippedAt,
 			shipperName: shippers.name,
 			shipReason: stockRequests.shipReason,

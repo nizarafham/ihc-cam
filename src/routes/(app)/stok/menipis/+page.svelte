@@ -7,6 +7,7 @@
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import ViewButton from '#lib/components/shared/view-button.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
 	import { REPORT } from '#lib/report.ts';
@@ -14,6 +15,8 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const canOpenItem = $derived(CATALOG_MANAGER_ROLES.some((role) => data.roles.includes(role)));
 </script>
 
 <svelte:head>
@@ -37,7 +40,7 @@
 					<Table.Head>Saldo</Table.Head>
 					<Table.Head>Minimum</Table.Head>
 					<Table.Head>Kurang</Table.Head>
-					<Table.Head>Aksi</Table.Head>
+					{#if canOpenItem}<Table.Head>Aksi</Table.Head>{/if}
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
@@ -55,9 +58,11 @@
 							{formatNumber(row.minQty - row.qty)}
 							{row.baseUnitName}
 						</Table.Cell>
-						<Table.Cell>
-							<ViewButton href={resolve('/(app)/obat/[id]', { id: String(row.itemId) })} />
-						</Table.Cell>
+						{#if canOpenItem}
+							<Table.Cell>
+								<ViewButton href={resolve('/(app)/obat/[id]', { id: String(row.itemId) })} />
+							</Table.Cell>
+						{/if}
 					</Table.Row>
 				{/each}
 			</Table.Body>

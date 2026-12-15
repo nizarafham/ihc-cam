@@ -27,7 +27,11 @@
 						value: data.clinic.followUpsDue,
 						href: resolve('/(app)/kunjungan/follow-up')
 					},
-					{ label: 'Stok menipis', value: data.clinic.lowStock, href: resolve('/(app)/stok') }
+					{
+						label: 'Stok menipis',
+						value: data.clinic.lowStock,
+						href: resolve('/(app)/stok/menipis')
+					}
 				]
 			: []
 	);

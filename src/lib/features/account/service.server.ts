@@ -3,6 +3,7 @@ import { createClinicLocation } from '#lib/features/inventory/location.server.ts
 import { recordAudit } from '#lib/server/audit.ts';
 import { listWindow, type Paging } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
+import type { DbOrTx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
 import { isDuplicateKeyError } from '#lib/server/db/errors.ts';
 import {
@@ -30,6 +31,15 @@ type RequestContext = { requestId: string };
 
 export async function getGrantsForUser(userId: string): Promise<Grant[]> {
 	return buildGrants(await repository.selectGrantRows(db, userId));
+}
+
+// Penerima notifikasi (D-83): user aktif dengan role itu. companyId null untuk role global.
+export async function listActiveUserIds(
+	dbOrTx: DbOrTx,
+	target: { role: Role; companyId: string | null }
+): Promise<string[]> {
+	const rows = await repository.listActiveUserIds(dbOrTx, target);
+	return rows.map((row) => row.id);
 }
 
 export async function listUsers(actor: Actor, query: { search: string; paging: Paging }) {

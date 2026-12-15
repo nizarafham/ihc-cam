@@ -19,6 +19,7 @@ import {
 	inventoryLedger,
 	inventoryLocations,
 	itemUnits,
+	notifications,
 	stockRequestItems,
 	stockRequests,
 	stockRequestShipments,
@@ -459,6 +460,7 @@ async function cleanup(created: {
 			await tx.select({ id: itemUnits.unitId }).from(itemUnits).where(eq(itemUnits.itemId, itemId))
 		).map((row) => row.id);
 		await tx.delete(auditLogs).where(inArray(auditLogs.actorUserId, userIds));
+		await tx.delete(notifications).where(inArray(notifications.userId, userIds));
 		await tx.delete(inventoryLedger).where(eq(inventoryLedger.itemId, itemId));
 		await tx.delete(inventoryBalances).where(eq(inventoryBalances.itemId, itemId));
 		if (requestIds.length > 0) {

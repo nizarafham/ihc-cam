@@ -1,4 +1,17 @@
-import { and, asc, count, desc, eq, gt, inArray, like, or, sql, type SQL } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNotNull,
+	like,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import type { AnyMySqlColumn } from 'drizzle-orm/mysql-core';
 import type { DateRange, ListWindow } from '#lib/list-query.ts';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
@@ -284,24 +297,38 @@ function stockSearch(search: string): SQL | undefined {
 	return or(like(inventoryItems.name, pattern), like(inventoryItems.code, pattern));
 }
 
-const totalQty = sql<number>`cast(sum(${inventoryBalances.qty}) as signed)`.mapWith(Number);
+const stockQty = sql`coalesce(sum(${inventoryBalances.qty}), 0)`;
+const totalQty = sql<number>`cast(${stockQty} as signed)`.mapWith(Number);
 
-const minimumOfBalance = and(
-	eq(stockMinimums.locationId, inventoryBalances.locationId),
-	eq(stockMinimums.itemId, inventoryBalances.itemId)
-);
+const balanceAt = (locationId: number) =>
+	and(
+		eq(inventoryBalances.itemId, inventoryItems.id),
+		eq(inventoryBalances.locationId, locationId)
+	);
+const minimumAt = (locationId: number) =>
+	and(eq(stockMinimums.itemId, inventoryItems.id), eq(stockMinimums.locationId, locationId));
 
+// Item yang belum pernah masuk tetap tampil dengan saldo 0 jika minimumnya diatur. Tanpa ini item itu
+// terhitung di stok menipis tetapi tidak terlihat di daftar stok (AC-INV-02).
 function stockWhere(filter: StockListFilter) {
-	return and(eq(inventoryBalances.locationId, filter.locationId), stockSearch(filter.search));
+	return and(
+		or(
+			isNotNull(inventoryBalances.id),
+			and(gt(stockMinimums.minQty, 0), eq(inventoryItems.isActive, true))
+		),
+		filter.condition === STOCK_CONDITION.LOW ? eq(inventoryItems.isActive, true) : undefined,
+		stockSearch(filter.search)
+	);
 }
 
 // Saringan atas saldo total item, jadi masuk HAVING. Item tanpa minimum tidak pernah "di bawah minimum".
 function stockHaving(filter: StockListFilter) {
-	const qty = sql`sum(${inventoryBalances.qty})`;
 	return and(
-		filter.condition === STOCK_CONDITION.LOW ? sql`${qty} < ${stockMinimums.minQty}` : undefined,
-		filter.condition === STOCK_CONDITION.EMPTY ? sql`${qty} <= 0` : undefined,
-		filter.below === null ? undefined : sql`${qty} < ${filter.below}`
+		filter.condition === STOCK_CONDITION.LOW
+			? sql`${stockQty} < ${stockMinimums.minQty}`
+			: undefined,
+		filter.condition === STOCK_CONDITION.EMPTY ? sql`${stockQty} <= 0` : undefined,
+		filter.below === null ? undefined : sql`${stockQty} < ${filter.below}`
 	);
 }
 
@@ -319,10 +346,10 @@ export async function listStock(db: DbOrTx, filter: StockListFilter & ListWindow
 			photoCreatedAt: itemPhotos.createdAt,
 			photoUpdatedAt: itemPhotos.updatedAt
 		})
-		.from(inventoryBalances)
-		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
+		.from(inventoryItems)
 		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
-		.leftJoin(stockMinimums, minimumOfBalance)
+		.leftJoin(inventoryBalances, balanceAt(filter.locationId))
+		.leftJoin(stockMinimums, minimumAt(filter.locationId))
 		.leftJoin(itemPhotos, eq(itemPhotos.itemId, inventoryItems.id))
 		.where(stockWhere(filter))
 		.groupBy(
@@ -340,12 +367,12 @@ export async function listStock(db: DbOrTx, filter: StockListFilter & ListWindow
 
 export async function countStock(db: DbOrTx, filter: StockListFilter) {
 	const items = db
-		.select({ itemId: inventoryBalances.itemId })
-		.from(inventoryBalances)
-		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
-		.leftJoin(stockMinimums, minimumOfBalance)
+		.select({ itemId: inventoryItems.id })
+		.from(inventoryItems)
+		.leftJoin(inventoryBalances, balanceAt(filter.locationId))
+		.leftJoin(stockMinimums, minimumAt(filter.locationId))
 		.where(stockWhere(filter))
-		.groupBy(inventoryBalances.itemId, stockMinimums.minQty)
+		.groupBy(inventoryItems.id, stockMinimums.minQty)
 		.having(stockHaving(filter))
 		.as('stock_items');
 	const [row] = await db.select({ total: count() }).from(items);

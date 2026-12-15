@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { afterNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import type { PageRouteId } from '$app/types';
+	import { onMount } from 'svelte';
 	import BandageIcon from '@lucide/svelte/icons/bandage';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
@@ -24,6 +26,10 @@
 	import { ROLE, ROLES_MANAGING_USERS, type Role } from '#lib/features/account/constants.ts';
 	import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
 	import { STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
+	import NotificationBell from '#lib/features/notification/components/notification-bell.svelte';
+	import WaitingNotice from '#lib/features/notification/components/waiting-notice.svelte';
+	import { badgeText, bellTotal, waitingOnRoute } from '#lib/features/notification/summary.ts';
+	import { fetchSummary, refreshRegularly } from '#lib/features/notification/watch.ts';
 	import { RECORD_VIEWER_ROLES } from '#lib/features/patient/constants.ts';
 	import { PIC_ROLES } from '#lib/features/pic/constants.ts';
 	import { PROCEDURE_MANAGER_ROLES } from '#lib/features/procedure/constants.ts';
@@ -120,6 +126,18 @@
 		);
 		return matches.sort((a, b) => b.length - a.length)[0];
 	});
+
+	// Dari load, lalu ditimpa hasil penyegaran berkala sampai load berjalan lagi.
+	let notificationSummary = $derived(data.notificationSummary);
+
+	async function refreshNotifications() {
+		notificationSummary = (await fetchSummary()) ?? notificationSummary;
+	}
+
+	onMount(() => refreshRegularly(refreshNotifications));
+	afterNavigate(({ type }) => {
+		if (type !== 'enter') void refreshNotifications();
+	});
 </script>
 
 <Sidebar.Provider>
@@ -136,10 +154,11 @@
 				<Sidebar.GroupContent>
 					<Sidebar.Menu>
 						{#each visibleNav as item (item.route)}
+							{@const waiting = waitingOnRoute(notificationSummary.waiting, item.route)}
 							<Sidebar.MenuItem>
 								<Sidebar.MenuButton
 									isActive={item.route === activeRoute}
-									class="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground"
+									class="group-has-data-[sidebar=menu-badge]/menu-item:pr-10 data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground"
 								>
 									{#snippet child({ props })}
 										<a href={resolve(item.route)} {...props}>
@@ -148,6 +167,14 @@
 										</a>
 									{/snippet}
 								</Sidebar.MenuButton>
+								{#if waiting > 0}
+									<Sidebar.MenuBadge
+										class="rounded-full bg-destructive text-background peer-hover/menu-button:text-background peer-data-active/menu-button:text-background"
+									>
+										{badgeText(waiting)}
+										<span class="sr-only">menunggu tindakan</span>
+									</Sidebar.MenuBadge>
+								{/if}
 							</Sidebar.MenuItem>
 						{/each}
 					</Sidebar.Menu>
@@ -159,7 +186,8 @@
 	<Sidebar.Inset class="min-w-0">
 		<header class="flex h-12 items-center gap-2 border-b px-4 print:hidden">
 			<Sidebar.Trigger />
-			<div class="ml-auto">
+			<div class="ml-auto flex items-center gap-1">
+				<NotificationBell total={bellTotal(notificationSummary)} />
 				<UserMenu name={data.user.name} email={data.user.email} />
 			</div>
 		</header>
@@ -167,7 +195,8 @@
 			<div class="h-1 w-full animate-pulse bg-primary" role="status" aria-label="Memuat"></div>
 		{/if}
 		<main class="flex-1 p-6 print:p-0">
-			<div class="mx-auto w-full max-w-7xl">
+			<div class="mx-auto w-full max-w-7xl space-y-4">
+				<WaitingNotice waiting={notificationSummary.waiting} />
 				{@render children()}
 			</div>
 		</main>

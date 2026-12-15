@@ -17,6 +17,11 @@ export function requireUser(locals: AuthLocals): App.AuthUser {
 	return locals.user;
 }
 
+// Semua role milik user. Hanya untuk data yang menyaring role-nya sendiri, seperti notifikasi (D-83).
+export function requireActor(locals: AuthLocals): Actor {
+	return { userId: requireUser(locals).id, grants: locals.grants };
+}
+
 // Mengembalikan hanya grant untuk role yang dibutuhkan aksi. Scope dari role lain milik user yang sama tidak ikut (D-40).
 export function requireRole(locals: AuthLocals, roles: Role | readonly Role[]): Actor {
 	const user = requireUser(locals);

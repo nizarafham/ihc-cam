@@ -96,7 +96,7 @@ export async function getStock(
 		rows: rows.map(({ photoCreatedAt, photoUpdatedAt, ...row }) => ({
 			...row,
 			photoVersion: photoVersion({ createdAt: photoCreatedAt, updatedAt: photoUpdatedAt }),
-			isLow: row.minQty !== null && row.qty < row.minQty,
+			isLow: row.isActive && row.minQty !== null && row.qty < row.minQty,
 			batches: batches
 				.filter((batch) => batch.itemId === row.itemId)
 				.map((batch) => ({ ...batch, isExpired: isExpired(batch.expiresOn, today) }))

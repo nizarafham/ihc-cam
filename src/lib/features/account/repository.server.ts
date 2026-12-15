@@ -33,6 +33,26 @@ export async function selectGrantRows(db: DbOrTx, userId: string) {
 		.where(and(eq(userRoles.userId, userId), eq(userRoles.isActive, true)));
 }
 
+// companyId null untuk role global, yang tidak punya baris scope.
+export async function listActiveUserIds(
+	db: DbOrTx,
+	{ role, companyId }: { role: string; companyId: string | null }
+) {
+	const query = db
+		.select({ id: user.id })
+		.from(user)
+		.innerJoin(userRoles, eq(userRoles.userId, user.id));
+	const isActiveWithRole = and(
+		eq(userRoles.role, role),
+		eq(userRoles.isActive, true),
+		eq(user.isActive, true)
+	);
+	if (companyId === null) return query.where(isActiveWithRole);
+	return query
+		.innerJoin(userRoleScopes, eq(userRoleScopes.userRoleId, userRoles.id))
+		.where(and(isActiveWithRole, eq(userRoleScopes.companyId, companyId)));
+}
+
 function userListWhere(db: DbOrTx, filter: UserListFilter) {
 	const conditions: SQL[] = [];
 	if (filter.companyIds) {
