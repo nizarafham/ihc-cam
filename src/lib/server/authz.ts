@@ -7,6 +7,8 @@ import {
 	type CompanyFilter,
 	type Grant
 } from '#lib/features/account/grants.ts';
+import { AUDIT_ENTITY } from '#lib/features/audit/constants.ts';
+import { OutOfScopeError } from './errors.ts';
 
 export type Actor = { userId: string; grants: Grant[] };
 
@@ -34,7 +36,11 @@ export function requireRole(locals: AuthLocals, roles: Role | readonly Role[]): 
 // Di luar scope dijawab 404 supaya keberadaan data pihak lain tidak terungkap (ERR-17).
 export function requireScope(actor: Actor, companyId: string): void {
 	if (actor.grants.some((grant) => grantCoversCompany(grant, companyId))) return;
-	error(404, 'Data tidak ditemukan.');
+	throw new OutOfScopeError(actor, {
+		entityType: AUDIT_ENTITY.COMPANY,
+		entityId: companyId,
+		companyId
+	});
 }
 
 export function companyFilter(actor: Actor): CompanyFilter {

@@ -1,17 +1,18 @@
 import { companyFilterOf, grantCoversCompany } from '#lib/features/account/grants.ts';
 import { recordViewOnce } from '#lib/features/audit/service.server.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
-import type { Actor } from '#lib/server/authz.ts';
+import { requireScope, type Actor } from '#lib/server/authz.ts';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
 import { isDuplicateKeyError } from '#lib/server/db/errors.ts';
 import { db } from '#lib/server/db/index.ts';
-import { ConflictError, NotFoundError } from '#lib/server/errors.ts';
+import { ConflictError, NotFoundError, OutOfScopeError } from '#lib/server/errors.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY, PATIENT_SEARCH_LIMIT } from './constants.ts';
 import * as repository from './repository.server.ts';
 import type { PatientValues } from './repository.server.ts';
 import type { PatientInput, PatientUpdateInput } from './schema.ts';
 
 export type Patient = NonNullable<Awaited<ReturnType<typeof repository.findPatientById>>>;
+export type PatientSummary = Awaited<ReturnType<typeof repository.searchPatients>>[number];
 export type TransferCandidate = Awaited<
 	ReturnType<typeof repository.listPatientsElsewhere>
 >[number];
@@ -21,13 +22,13 @@ const EMPLOYEE_NUMBER_TAKEN = 'NIK ini sudah terdaftar di perusahaan ini.';
 // Membawa pasien lama supaya petugas bisa memilihnya, bukan membuat data ganda.
 // `others` adalah orang yang sama di perusahaan lain, yang bisa dipindahkan (D-70).
 export class DuplicatePatientError extends ConflictError {
-	readonly patients: Patient[];
+	readonly patients: PatientSummary[];
 	readonly canConfirm: boolean;
 	readonly others: TransferCandidate[];
 
 	constructor(
 		userMessage: string,
-		patients: Patient[],
+		patients: PatientSummary[],
 		options: ErrorOptions & { canConfirm: boolean; others?: TransferCandidate[] }
 	) {
 		super(userMessage, options);
@@ -46,7 +47,11 @@ function toValues(input: PatientUpdateInput): PatientValues {
 		birthDate: input.birthDate,
 		sex: input.sex,
 		department: input.department || null,
-		email: input.email || null
+		jobTitle: input.jobTitle || null,
+		workLocation: input.workLocation || null,
+		email: input.email || null,
+		phone: input.phone || null,
+		address: input.address || null
 	};
 }
 
@@ -69,8 +74,13 @@ export async function requirePatient(
 	patientId: number
 ): Promise<Patient> {
 	const patient = await repository.findPatientById(dbOrTx, patientId);
-	if (!patient || !actor.grants.some((grant) => grantCoversCompany(grant, patient.companyId))) {
-		throw new NotFoundError();
+	if (!patient) throw new NotFoundError();
+	if (!actor.grants.some((grant) => grantCoversCompany(grant, patient.companyId))) {
+		throw new OutOfScopeError(actor, {
+			entityType: AUDIT_ENTITY.PATIENT,
+			entityId: patientId,
+			companyId: patient.companyId
+		});
 	}
 	return patient;
 }
@@ -81,7 +91,7 @@ export async function lockPatient(tx: Tx, actor: Actor, patientId: number): Prom
 	return requirePatient(tx, actor, patientId);
 }
 
-export async function searchPatients(actor: Actor, search: string): Promise<Patient[]> {
+export async function searchPatients(actor: Actor, search: string): Promise<PatientSummary[]> {
 	const filter = companyFilterOf(actor.grants);
 	if (!search || (!filter.all && filter.companyIds.length === 0)) return [];
 	return repository.searchPatients(db, {
@@ -115,9 +125,7 @@ export async function registerPatient(
 	input: PatientInput,
 	context: RequestContext
 ): Promise<Patient> {
-	if (!actor.grants.some((grant) => grantCoversCompany(grant, input.companyId))) {
-		throw new NotFoundError();
-	}
+	requireScope(actor, input.companyId);
 	const values = toValues(input);
 	await requireFreeEmployeeNumber(tx, input.companyId, values.employeeNumber);
 	const sameIdentity = await repository.listPatientsByIdentity(tx, input.companyId, values);
@@ -162,6 +170,21 @@ export async function registerPatient(
 	return requirePatient(tx, actor, patientId);
 }
 
+function biodataOf(patient: Patient): PatientValues {
+	return {
+		employeeNumber: patient.employeeNumber,
+		name: patient.name,
+		birthDate: patient.birthDate,
+		sex: patient.sex,
+		department: patient.department,
+		jobTitle: patient.jobTitle,
+		workLocation: patient.workLocation,
+		email: patient.email,
+		phone: patient.phone,
+		address: patient.address
+	};
+}
+
 export async function updatePatient(
 	actor: Actor,
 	patientId: number,
@@ -174,7 +197,6 @@ export async function updatePatient(
 			const patient = await lockPatient(tx, actor, patientId);
 			await requireFreeEmployeeNumber(tx, patient.companyId, values.employeeNumber, patientId);
 			await repository.updatePatient(tx, patientId, values, actor.userId);
-			const { employeeNumber, name, birthDate, sex, department, email } = patient;
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.PATIENT_UPDATED,
@@ -182,7 +204,7 @@ export async function updatePatient(
 				entityId: String(patientId),
 				companyId: patient.companyId,
 				patientId: String(patientId),
-				before: { employeeNumber, name, birthDate, sex, department, email },
+				before: biodataOf(patient),
 				after: values
 			});
 		});
@@ -202,9 +224,7 @@ export async function transferPatient(
 	input: PatientInput,
 	context: RequestContext
 ): Promise<Patient> {
-	if (!actor.grants.some((grant) => grantCoversCompany(grant, input.companyId))) {
-		throw new NotFoundError();
-	}
+	requireScope(actor, input.companyId);
 	const values = toValues(input);
 	await repository.lockPatient(tx, patientId);
 	const patient = await repository.findPatientById(tx, patientId);
@@ -219,20 +239,25 @@ export async function transferPatient(
 	const before = {
 		companyId: patient.companyId,
 		employeeNumber: patient.employeeNumber,
-		department: patient.department
+		department: patient.department,
+		jobTitle: patient.jobTitle,
+		workLocation: patient.workLocation
 	};
 	const after = {
 		companyId: input.companyId,
 		employeeNumber: values.employeeNumber,
-		department: values.department
+		department: values.department,
+		jobTitle: values.jobTitle,
+		workLocation: values.workLocation
+	};
+	// Kontak yang dikosongkan di form pendaftaran tidak menghapus kontak yang sudah tersimpan.
+	const contact = {
+		email: values.email ?? patient.email,
+		phone: values.phone ?? patient.phone,
+		address: values.address ?? patient.address
 	};
 	try {
-		await repository.updateEmployment(
-			tx,
-			patientId,
-			{ ...after, email: values.email },
-			actor.userId
-		);
+		await repository.updateEmployment(tx, patientId, { ...after, ...contact }, actor.userId);
 	} catch (cause) {
 		if (!isDuplicateKeyError(cause)) throw cause;
 		throw new DuplicatePatientError(EMPLOYEE_NUMBER_TAKEN, [], { cause, canConfirm: false });
@@ -242,9 +267,13 @@ export async function transferPatient(
 		fromCompanyId: before.companyId,
 		fromEmployeeNumber: before.employeeNumber,
 		fromDepartment: before.department,
+		fromJobTitle: before.jobTitle,
+		fromWorkLocation: before.workLocation,
 		toCompanyId: after.companyId,
 		toEmployeeNumber: after.employeeNumber,
 		toDepartment: after.department,
+		toJobTitle: after.jobTitle,
+		toWorkLocation: after.workLocation,
 		transferredBy: actor.userId
 	});
 	await recordAudit(tx, {

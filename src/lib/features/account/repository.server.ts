@@ -1,10 +1,11 @@
-import { and, asc, count, eq, inArray, like, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, like, lt, ne, or, type SQL } from 'drizzle-orm';
 import type { ListWindow } from '#lib/list-query.ts';
 import type { DbOrTx } from '#lib/server/db/index.ts';
 import { containsPattern } from '#lib/server/db/like.ts';
 import {
 	account,
 	clinics,
+	loginAttempts,
 	session,
 	user,
 	userRoles,
@@ -141,6 +142,8 @@ export async function insertUser(
 	});
 }
 
+const CREDENTIAL_PROVIDER = 'credential';
+
 export async function insertCredentialAccount(
 	db: DbOrTx,
 	values: { id: string; userId: string; passwordHash: string; now: Date }
@@ -149,7 +152,7 @@ export async function insertCredentialAccount(
 	await db.insert(account).values({
 		id: values.id,
 		accountId: values.userId,
-		providerId: 'credential',
+		providerId: CREDENTIAL_PROVIDER,
 		userId: values.userId,
 		password: values.passwordHash,
 		createdAt: values.now,
@@ -161,8 +164,59 @@ export async function setUserActive(db: DbOrTx, userId: string, isActive: boolea
 	await db.update(user).set({ isActive, updatedAt: new Date() }).where(eq(user.id, userId));
 }
 
-export async function deleteSessionsOfUser(db: DbOrTx, userId: string) {
-	await db.delete(session).where(eq(session.userId, userId));
+// exceptSessionId: sesi yang sedang dipakai user tidak ikut dihapus.
+export async function deleteSessionsOfUser(db: DbOrTx, userId: string, exceptSessionId?: string) {
+	await db
+		.delete(session)
+		.where(
+			and(eq(session.userId, userId), exceptSessionId ? ne(session.id, exceptSessionId) : undefined)
+		);
+}
+
+const credentialOf = (userId: string) =>
+	and(eq(account.userId, userId), eq(account.providerId, CREDENTIAL_PROVIDER));
+
+export async function findPasswordHash(db: DbOrTx, userId: string) {
+	const [row] = await db
+		.select({ password: account.password })
+		.from(account)
+		.where(credentialOf(userId));
+	return row?.password ?? null;
+}
+
+export async function updatePasswordHash(db: DbOrTx, userId: string, passwordHash: string) {
+	await db
+		.update(account)
+		.set({ password: passwordHash, updatedAt: new Date() })
+		.where(credentialOf(userId));
+}
+
+// ---- Percobaan login (D-85)
+
+export async function insertLoginAttempt(db: DbOrTx, email: string, createdAt: Date) {
+	const [row] = await db.insert(loginAttempts).values({ email, createdAt }).$returningId();
+	if (!row) throw new Error('Insert login_attempts tidak mengembalikan id');
+	return row.id;
+}
+
+export async function countLoginAttempts(db: DbOrTx, email: string) {
+	const [row] = await db
+		.select({ total: count() })
+		.from(loginAttempts)
+		.where(eq(loginAttempts.email, email));
+	return row?.total ?? 0;
+}
+
+export async function deleteLoginAttempt(db: DbOrTx, attemptId: number) {
+	await db.delete(loginAttempts).where(eq(loginAttempts.id, attemptId));
+}
+
+export async function deleteLoginAttemptsOf(db: DbOrTx, email: string) {
+	await db.delete(loginAttempts).where(eq(loginAttempts.email, email));
+}
+
+export async function deleteLoginAttemptsBefore(db: DbOrTx, before: Date) {
+	await db.delete(loginAttempts).where(lt(loginAttempts.createdAt, before));
 }
 
 export async function findUserRole(db: DbOrTx, userId: string, role: string) {

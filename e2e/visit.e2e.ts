@@ -357,6 +357,63 @@ test('pasien pindah perusahaan: riwayat tetap satu, klinik lama tidak lagi membu
 
 	expect((await oldClinic.goto(patientPath))?.status()).toBe(404);
 	expect((await oldClinic.goto(oldVisitPath))?.status()).toBe(200);
+
+	// Percobaan membukanya tercatat di audit log (D-88).
+	const superadmin = await browser.newPage();
+	await login(superadmin, 'superadmin@ihc.test');
+	await superadmin.goto('/admin/audit?tampil=50');
+	const denied = superadmin.getByRole('row').filter({ hasText: 'ACCESS_DENIED' });
+	const patientId = patientPath.split('/').at(-1) ?? '';
+	await expect(denied.filter({ hasText: `patient:${patientId}` })).toContainText('CMP-002');
+});
+
+test('alergi dari asesmen terlihat di kunjungan berikutnya dan saat memberi obat (D-84, D-87)', async ({
+	page
+}) => {
+	await login(page, STAFF_SATU);
+	const patient = dummyPatient();
+	await registerVisit(page, patient);
+	await expect(page.getByText('Belum ditanyakan').first()).toBeVisible();
+	await choose(page, 'Alergi', /^Ada alergi/);
+	await page.getByLabel('Penyebab alergi').fill('Amoxicillin');
+	await fillAssessment(page, 'Gatal di lengan');
+	await finishVisit(page, 'Boleh kembali bekerja');
+
+	await startVisit(page, patient);
+	const alert = page.getByRole('alert').filter({ hasText: 'Alergi: Amoxicillin' });
+	await expect(alert).toBeVisible();
+	await expect(page.getByLabel('Penyebab alergi')).toHaveValue('Amoxicillin');
+
+	await page.getByLabel('Obat atau BHP').click();
+	await page.getByPlaceholder('Cari kode atau nama').fill(SUPPLY.code);
+	await page.getByRole('option', { name: new RegExp(SUPPLY.code) }).click();
+	await page.getByLabel('Jumlah', { exact: true }).fill('1');
+	await page.getByRole('button', { name: 'Beri obat' }).click();
+	const question = page.getByRole('alertdialog');
+	await expect(question).toContainText('Pasien alergi: Amoxicillin.');
+	await question.getByRole('button', { name: 'Batal' }).click();
+	const visitPath = new URL(page.url()).pathname;
+
+	await page.getByRole('link', { name: 'Biodata dan riwayat pasien' }).click();
+	await expect(page).toHaveURL(/\/kunjungan\/pasien\/\d+$/);
+	await page.waitForLoadState('networkidle');
+	await page.getByLabel('Jabatan').fill('Operator');
+	await page.getByLabel('Ruangan kerja').fill('Gedung B');
+	await page.getByLabel('Nomor HP').fill('0812 0000 0001');
+	await page.getByLabel('Alamat').fill('Jl. Contoh 1');
+	await page.getByRole('button', { name: 'Simpan biodata' }).click();
+	await confirm(page, 'Simpan');
+	await expect(page.getByText('Biodata disimpan.')).toBeVisible();
+	await choose(page, 'Alergi', 'Tidak ada alergi');
+	await page.getByRole('button', { name: 'Simpan alergi' }).click();
+	await confirm(page, 'Simpan');
+	await expect(alert).toHaveCount(0);
+	await page.reload();
+	await expect(page.getByLabel('Jabatan')).toHaveValue('Operator');
+	await expect(page.getByLabel('Nomor HP')).toHaveValue('0812 0000 0001');
+
+	await open(page, visitPath);
+	await cancelVisit(page);
 });
 
 test('tindakan: kode dibuat otomatis, nama tidak boleh dobel, harga per perusahaan, dicatat di kunjungan (D-73)', async ({
@@ -553,6 +610,7 @@ test('PIC ditolak di semua halaman selain miliknya', async ({ page }) => {
 		'/obat/baru',
 		'/obat/satuan',
 		'/stok',
+		'/stok/kedaluwarsa',
 		'/stok/menipis',
 		'/stok/pemasok',
 		'/stok/penerimaan',

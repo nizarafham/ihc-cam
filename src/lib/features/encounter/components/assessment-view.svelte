@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { allergyText } from '#lib/features/patient/allergy.ts';
 	import { formatDateTime } from '#lib/format.ts';
 
 	type Assessment = {
 		chiefComplaint: string;
 		history: string | null;
+		allergyStatus: string;
 		allergies: string | null;
+		routineMedication: string | null;
 		workRisk: string | null;
 		systolic: number | null;
 		diastolic: number | null;
@@ -40,7 +43,8 @@
 	const notes = $derived([
 		{ label: 'Keluhan utama', value: assessment.chiefComplaint },
 		{ label: 'Riwayat singkat', value: assessment.history },
-		{ label: 'Alergi dan obat rutin', value: assessment.allergies },
+		{ label: 'Alergi', value: allergyText(assessment) },
+		{ label: 'Obat rutin', value: assessment.routineMedication },
 		{ label: 'Faktor risiko kerja', value: assessment.workRisk }
 	]);
 </script>

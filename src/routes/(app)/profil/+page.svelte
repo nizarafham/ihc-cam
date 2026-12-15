@@ -1,8 +1,11 @@
 <script lang="ts">
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+	import FormDialog from '#lib/components/shared/form-dialog.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import ChangePasswordForm from '#lib/features/account/components/change-password-form.svelte';
 	import { ROLE_LABEL } from '#lib/features/account/constants.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
@@ -25,6 +28,13 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Akun</Card.Title>
+			<Card.Action>
+				<FormDialog label="Ganti password" icon={KeyRoundIcon} title="Ganti password" size="sm">
+					{#snippet children(close)}
+						<ChangePasswordForm data={data.passwordForm} onDone={close} />
+					{/snippet}
+				</FormDialog>
+			</Card.Action>
 		</Card.Header>
 		<Card.Content>
 			<dl class="grid gap-4 text-sm sm:grid-cols-3">

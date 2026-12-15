@@ -4,7 +4,7 @@ import { listCompanyOptionPage, listCompanyOptions } from '#lib/features/account
 import type { Paging } from '#lib/list-query.ts';
 import { centsToDecimal, toCents } from '#lib/money.ts';
 import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
-import type { Actor } from '#lib/server/authz.ts';
+import { requireScope, type Actor } from '#lib/server/authz.ts';
 import type { DbOrTx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
 import { NotFoundError } from '#lib/server/errors.ts';
@@ -57,6 +57,7 @@ export async function setItemPrice(
 	input: CompanyPriceInput,
 	context: RequestContext
 ): Promise<void> {
+	requireScope(actor, input.companyId);
 	const companies = await listCompanyOptions(actor);
 	if (!companies.some((company) => company.companyId === input.companyId)) {
 		throw new NotFoundError();

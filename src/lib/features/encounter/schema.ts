@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoDate, todayInJakarta } from '#lib/dates.ts';
+import { allergyShape, requireAllergyDetail } from '#lib/features/patient/schema.ts';
 import { ihcFilterSchema, readListQuery } from '#lib/list-query.ts';
 import {
 	ACTIVE_STATUSES,
@@ -34,21 +35,24 @@ function wholeMeasurement(min: number, max: number) {
 		.default(null);
 }
 
-export const assessmentSchema = z.object({
-	triage: z.enum([TRIAGE.GREEN, TRIAGE.YELLOW, TRIAGE.RED], { error: 'Pilih triase.' }),
-	chiefComplaint: z.string().trim().min(1, { error: 'Keluhan wajib diisi.' }).max(2000),
-	history: shortText,
-	allergies: shortText,
-	workRisk: shortText,
-	systolic: wholeMeasurement(40, 300),
-	diastolic: wholeMeasurement(20, 200),
-	pulse: wholeMeasurement(20, 300),
-	respiratoryRate: wholeMeasurement(4, 80),
-	temperature: measurement(30, 45),
-	oxygenSaturation: wholeMeasurement(40, 100),
-	weightKg: measurement(1, 400),
-	heightCm: measurement(30, 250)
-});
+export const assessmentSchema = z
+	.object({
+		triage: z.enum([TRIAGE.GREEN, TRIAGE.YELLOW, TRIAGE.RED], { error: 'Pilih triase.' }),
+		chiefComplaint: z.string().trim().min(1, { error: 'Keluhan wajib diisi.' }).max(2000),
+		history: shortText,
+		...allergyShape,
+		routineMedication: shortText,
+		workRisk: shortText,
+		systolic: wholeMeasurement(40, 300),
+		diastolic: wholeMeasurement(20, 200),
+		pulse: wholeMeasurement(20, 300),
+		respiratoryRate: wholeMeasurement(4, 80),
+		temperature: measurement(30, 45),
+		oxygenSaturation: wholeMeasurement(40, 100),
+		weightKg: measurement(1, 400),
+		heightCm: measurement(30, 250)
+	})
+	.superRefine(requireAllergyDetail);
 
 // Kode di luar daftar tetap boleh asalkan bentuknya kode ICD-10 (D-63).
 export const icd10Code = z

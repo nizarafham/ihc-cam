@@ -20,9 +20,14 @@
 		units: { id: number; name: string; factor: number }[];
 	};
 
-	type Props = { data: SuperValidated<DispenseInput>; items: Item[] };
+	type Props = {
+		data: SuperValidated<DispenseInput>;
+		items: Item[];
+		// Peringatan alergi yang dibaca lagi sebelum obat diberikan (D-84).
+		warning: string | null;
+	};
 
-	let { data, items }: Props = $props();
+	let { data, items, warning }: Props = $props();
 
 	// 'never': form lain di halaman ini tidak boleh menimpa isian yang belum disimpan.
 	const form = actionForm(
@@ -30,11 +35,11 @@
 		{
 			validators: zod4Client(dispenseSchema),
 			applyAction: 'never',
-			confirm: {
+			confirm: () => ({
 				title: 'Berikan obat ini?',
-				description: 'Stok IHC langsung berkurang.',
+				description: [warning, 'Stok IHC langsung berkurang.'].filter(Boolean).join(' '),
 				label: 'Berikan obat'
-			}
+			})
 		}
 	);
 	const { form: formData, enhance, submitting } = form;

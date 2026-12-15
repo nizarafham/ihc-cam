@@ -68,6 +68,8 @@ async function startFor(
 		companyId: patient.companyId,
 		employeeNumber: patient.employeeNumber,
 		department: patient.department,
+		jobTitle: patient.jobTitle,
+		workLocation: patient.workLocation,
 		status: ENCOUNTER_STATUS.IN_NURSING,
 		checkedInBy: actor.userId,
 		checkedInAt: now
@@ -264,7 +266,11 @@ export async function findEncounterId(number: string): Promise<number> {
 }
 
 export async function getEncounter(actor: Actor, encounterId: number, context: RequestContext) {
-	const { permissions, ...encounter } = await requireEncounter(db, actor, encounterId);
+	const { permissions, allergyStatus, allergies, ...encounter } = await requireEncounter(
+		db,
+		actor,
+		encounterId
+	);
 	const [assessment, soap, diagnoses, notes, events, followUp, controlOf] = await Promise.all([
 		repository.findAssessment(db, encounterId),
 		repository.findSoap(db, encounterId),
@@ -284,6 +290,10 @@ export async function getEncounter(actor: Actor, encounterId: number, context: R
 	});
 	return {
 		encounter,
+		// Alergi yang berlaku sekarang. Setelah pasien pindah perusahaan, kunjungan lama hanya
+		// menampilkan alergi yang tercatat di asesmennya (D-70, D-84).
+		allergy:
+			encounter.patientCompanyId === encounter.companyId ? { allergyStatus, allergies } : null,
 		permissions,
 		assessment,
 		soap,

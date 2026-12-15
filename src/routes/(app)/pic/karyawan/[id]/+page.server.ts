@@ -3,7 +3,7 @@ import { PIC_ROLES } from '#lib/features/pic/constants.ts';
 import { getEmployeeMcu, listPicCompanies } from '#lib/features/pic/employee.server.ts';
 import { employeeQuerySchema, mcuRegistrationIdSchema } from '#lib/features/pic/schema.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {

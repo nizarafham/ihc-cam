@@ -1,3 +1,4 @@
+import { allergyValues, saveAllergy } from '#lib/features/patient/allergy.server.ts';
 import type { RequestContext } from '#lib/server/audit.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -15,7 +16,8 @@ function toValues(input: AssessmentInput): AssessmentValues {
 	return {
 		...input,
 		history: input.history || null,
-		allergies: input.allergies || null,
+		...allergyValues(input),
+		routineMedication: input.routineMedication || null,
 		workRisk: input.workRisk || null,
 		temperature: toDecimal(input.temperature),
 		weightKg: toDecimal(input.weightKg),
@@ -34,6 +36,7 @@ export async function saveAssessment(
 	await db.transaction(async (tx) => {
 		const encounter = await lockEncounter(tx, actor, encounterId);
 		requirePermission(encounter, 'canEditAssessment');
+		await saveAllergy(tx, actor, encounter.patientId, input, context);
 		const before = await repository.findAssessment(tx, encounterId);
 		await repository.saveAssessment(tx, encounterId, {
 			...values,

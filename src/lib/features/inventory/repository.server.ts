@@ -8,6 +8,7 @@ import {
 	inArray,
 	isNotNull,
 	like,
+	lte,
 	or,
 	sql,
 	type SQL
@@ -599,5 +600,59 @@ export async function countLowStock(db: DbOrTx, locationIds: number[] | null) {
 	const [row] = await db
 		.select({ total: count() })
 		.from(lowStockQuery(db, locationIds).as('low_stock'));
+	return row?.total ?? 0;
+}
+
+// ---- Stok kedaluwarsa dan yang akan kedaluwarsa (D-86)
+
+// locationIds null = semua lokasi. until = tanggal kedaluwarsa paling akhir yang ikut.
+export type ExpiringStockFilter = { locationIds: number[] | null; until: string };
+
+// Item nonaktif ikut: stoknya tetap harus diretur atau dikeluarkan.
+function expiringStockWhere({ locationIds, until }: ExpiringStockFilter) {
+	return and(
+		gt(inventoryBalances.qty, 0),
+		lte(inventoryBatches.expiresOn, until),
+		locationIds ? inArray(inventoryBalances.locationId, locationIds) : undefined
+	);
+}
+
+const EXPIRING_STOCK_ORDER: SortOptions = {
+	no: [
+		[inventoryBatches.expiresOn, asc],
+		[inventoryItems.name, asc],
+		[inventoryBalances.id, asc]
+	]
+};
+
+export async function listExpiringStock(db: DbOrTx, filter: ExpiringStockFilter & ListWindow) {
+	return db
+		.select({
+			id: inventoryBalances.id,
+			locationId: inventoryBalances.locationId,
+			code: inventoryItems.code,
+			name: inventoryItems.name,
+			baseUnitName: units.name,
+			batchNumber: inventoryBatches.batchNumber,
+			// Baris tanpa tanggal kedaluwarsa sudah disaring oleh expiringStockWhere.
+			expiresOn: sql<string>`${inventoryBatches.expiresOn}`.mapWith(inventoryBatches.expiresOn),
+			qty: inventoryBalances.qty
+		})
+		.from(inventoryBalances)
+		.innerJoin(inventoryBatches, eq(inventoryBatches.id, inventoryBalances.batchId))
+		.innerJoin(inventoryItems, eq(inventoryItems.id, inventoryBalances.itemId))
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.where(expiringStockWhere(filter))
+		.orderBy(...sortOrder(EXPIRING_STOCK_ORDER, filter.sort))
+		.limit(filter.limit)
+		.offset(filter.offset);
+}
+
+export async function countExpiringStock(db: DbOrTx, filter: ExpiringStockFilter) {
+	const [row] = await db
+		.select({ total: count() })
+		.from(inventoryBalances)
+		.innerJoin(inventoryBatches, eq(inventoryBatches.id, inventoryBalances.batchId))
+		.where(expiringStockWhere(filter));
 	return row?.total ?? 0;
 }

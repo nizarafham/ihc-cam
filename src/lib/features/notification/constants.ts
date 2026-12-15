@@ -1,4 +1,5 @@
 import type { PageRouteId } from '$app/types';
+import { EXPIRY_WARNING_DAYS } from '#lib/features/inventory/constants.ts';
 
 export const NOTIFICATION_KIND = {
 	REQUEST_SUBMITTED: 'REQUEST_SUBMITTED',
@@ -41,7 +42,11 @@ export const WAITING_WORK = {
 		label: 'Retur dari IHC belum dikonfirmasi diterima',
 		route: '/(app)/stok/retur'
 	},
-	LOW_STOCK: { label: 'Stok menipis', route: '/(app)/stok' }
+	LOW_STOCK: { label: 'Stok menipis', route: '/(app)/stok' },
+	EXPIRING_STOCK: {
+		label: `Stok sudah kedaluwarsa atau kedaluwarsa dalam ${EXPIRY_WARNING_DAYS} hari`,
+		route: '/(app)/stok'
+	}
 } as const satisfies Record<string, { label: string; route: PageRouteId }>;
 
 export type WaitingKind = keyof typeof WAITING_WORK;

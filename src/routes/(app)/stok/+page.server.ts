@@ -2,7 +2,7 @@ import { STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
 import { readStockQuery } from '#lib/features/inventory/schema.ts';
 import { getStock } from '#lib/features/inventory/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { redirectPastLastPage } from '#lib/server/list-page.ts';
 import type { PageServerLoad } from './$types';
 

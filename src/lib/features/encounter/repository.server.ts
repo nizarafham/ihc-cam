@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
+import type { AllergyStatus } from '#lib/features/patient/constants.ts';
 import type { DateRange, ListWindow } from '#lib/list-query.ts';
 import { alias } from 'drizzle-orm/mysql-core';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
@@ -54,6 +55,8 @@ export async function insertEncounter(
 		companyId: string;
 		employeeNumber: string | null;
 		department: string | null;
+		jobTitle: string | null;
+		workLocation: string | null;
 		status: EncounterStatus;
 		checkedInBy: string;
 		checkedInAt: Date;
@@ -95,6 +98,10 @@ export async function findEncounterById(db: DbOrTx, encounterId: number) {
 			birthDate: patients.birthDate,
 			sex: patients.sex,
 			department: ihcEncounters.department,
+			jobTitle: ihcEncounters.jobTitle,
+			workLocation: ihcEncounters.workLocation,
+			allergyStatus: patients.allergyStatus,
+			allergies: patients.allergies,
 			clinicName: clinics.name,
 			companyName: clinics.companyName,
 			checkedInAt: ihcEncounters.checkedInAt,
@@ -366,7 +373,9 @@ export type AssessmentValues = {
 	triage: Triage;
 	chiefComplaint: string;
 	history: string | null;
+	allergyStatus: AllergyStatus;
 	allergies: string | null;
+	routineMedication: string | null;
 	workRisk: string | null;
 	systolic: number | null;
 	diastolic: number | null;
@@ -384,7 +393,9 @@ export async function findAssessment(db: DbOrTx, encounterId: number) {
 			triage: nursingAssessments.triage,
 			chiefComplaint: nursingAssessments.chiefComplaint,
 			history: nursingAssessments.history,
+			allergyStatus: nursingAssessments.allergyStatus,
 			allergies: nursingAssessments.allergies,
+			routineMedication: nursingAssessments.routineMedication,
 			workRisk: nursingAssessments.workRisk,
 			systolic: nursingAssessments.systolic,
 			diastolic: nursingAssessments.diastolic,

@@ -37,7 +37,10 @@ export const inventoryBatches = mysqlTable(
 		expiresOn: date({ mode: 'string' }),
 		createdAt: createdAt()
 	},
-	(table) => [uniqueIndex('inventory_batches_item_batch_uq').on(table.itemId, table.batchNumber)]
+	(table) => [
+		uniqueIndex('inventory_batches_item_batch_uq').on(table.itemId, table.batchNumber),
+		index('inventory_batches_expires_on_idx').on(table.expiresOn)
+	]
 );
 
 // Sumber kebenaran stok (BR-018). Hanya ditulis lewat postLedger.

@@ -10,6 +10,7 @@ import {
 	ConflictError,
 	ForbiddenError,
 	NotFoundError,
+	OutOfScopeError,
 	ValidationError
 } from '#lib/server/errors.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY, ROLE_SCOPE_KIND, SCOPE_KIND, type Role } from './constants.ts';
@@ -86,7 +87,13 @@ export async function getUserDetail(actor: Actor, userId: string) {
 
 	const filter = companyFilterOf(actor.grants);
 	const access = toAccess(accessRows);
-	if (!isVisible(filter, access)) throw new NotFoundError();
+	if (!isVisible(filter, access)) {
+		throw new OutOfScopeError(actor, {
+			entityType: AUDIT_ENTITY.USER,
+			entityId: userId,
+			companyId: access.find((item) => item.companyId)?.companyId ?? null
+		});
+	}
 
 	return {
 		user,

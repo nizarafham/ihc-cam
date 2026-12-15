@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLE } from '#lib/features/account/constants.ts';
 import { ENCOUNTER_STATUS, OUTCOME } from '#lib/features/encounter/constants.ts';
@@ -6,7 +6,6 @@ import { registerAndStartVisit } from '#lib/features/encounter/service.server.ts
 import { finishEncounter } from '#lib/features/encounter/status.server.ts';
 import { LETTER_TYPE } from '#lib/features/letter/constants.ts';
 import { patientSchema } from '#lib/features/patient/schema.ts';
-import { REPORT, REPORT_FORMAT } from '#lib/report.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { auditLogs, encounterLetters, ihcEncounters } from '#lib/server/db/schema/index.ts';
@@ -231,54 +230,20 @@ describe('karyawan dan ringkasan MCU untuk PIC (D-75)', () => {
 	});
 });
 
-describe('unduhan laporan oleh PIC (FR-PIC-013)', () => {
-	it('setiap unduhan Excel dan PDF tercatat dengan pelaku, perusahaan, dan dokumennya (AC-IHC-11)', async () => {
+describe('laporan untuk PIC (D-81)', () => {
+	it('isinya sama dengan daftar di layar, dengan nama perusahaannya', async () => {
 		await withRollback(async (tx) => {
 			await insertTestClinic(tx, 'CMP-001');
 			const pic = await insertTestActor(tx, ROLE.PIC, 'CMP-001');
 			const query = { companyId: 'CMP-001', search: 'BUDI', paging: TEST_LIST.paging };
-			await employeeReport(pic, query, { ...context, format: REPORT_FORMAT.EXCEL });
-			await employeeReport(pic, query, { ...context, format: REPORT_FORMAT.EXCEL });
-			await picVisitReport(pic, QUERY, { ...context, format: REPORT_FORMAT.PDF });
+			const report = await employeeReport(pic, query, context);
 
-			const downloads = await tx
-				.select({
-					actorRole: auditLogs.actorRole,
-					entityId: auditLogs.entityId,
-					companyId: auditLogs.companyId,
-					after: auditLogs.after
-				})
-				.from(auditLogs)
-				.where(
-					and(
-						eq(auditLogs.actorUserId, pic.userId),
-						eq(auditLogs.action, AUDIT_ACTION.REPORT_DOWNLOADED)
-					)
-				)
-				.orderBy(auditLogs.id);
-			const employeeDownload = {
-				actorRole: ROLE.PIC,
-				entityId: 'CMP-001',
-				companyId: 'CMP-001',
-				after: {
-					report: REPORT.PIC_EMPLOYEES,
-					format: REPORT_FORMAT.EXCEL,
-					filters: [
-						{ label: 'Perusahaan', value: 'PT CMP-001' },
-						{ label: 'NIK atau nama', value: 'BUDI' }
-					],
-					page: '1 dari 1',
-					rows: 1
-				}
-			};
-			expect(downloads).toHaveLength(3);
-			expect(downloads.slice(0, 2)).toEqual([employeeDownload, employeeDownload]);
-			expect(downloads[2]).toMatchObject({
-				actorRole: ROLE.PIC,
-				entityId: 'CMP-001',
-				companyId: 'CMP-001',
-				after: { report: REPORT.PIC_VISITS, format: REPORT_FORMAT.PDF }
-			});
+			expect(report.filters).toEqual([
+				{ label: 'Perusahaan', value: 'PT CMP-001' },
+				{ label: 'NIK atau nama', value: 'BUDI' }
+			]);
+			expect(report.rows).toHaveLength(1);
+			expect((await picVisitReport(pic, QUERY, context)).rows).toEqual([]);
 		});
 	});
 });

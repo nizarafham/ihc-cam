@@ -11,6 +11,8 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import VisitTable from '#lib/features/encounter/components/visit-table.svelte';
+	import AllergyForm from '#lib/features/patient/components/allergy-form.svelte';
+	import AllergyNotice from '#lib/features/patient/components/allergy-notice.svelte';
 	import PatientFields from '#lib/features/patient/components/patient-fields.svelte';
 	import { CLINICAL_ROLES, SEX_LABEL, type Sex } from '#lib/features/patient/constants.ts';
 	import { patientSchema } from '#lib/features/patient/schema.ts';
@@ -37,7 +39,11 @@
 		{ label: 'Tanggal lahir', value: formatCalendarDate(patient.birthDate) },
 		{ label: 'Jenis kelamin', value: SEX_LABEL[patient.sex as Sex] },
 		{ label: 'Bagian', value: patient.department },
-		{ label: 'Email', value: patient.email }
+		{ label: 'Jabatan', value: patient.jobTitle },
+		{ label: 'Ruangan kerja', value: patient.workLocation },
+		{ label: 'Nomor HP', value: patient.phone },
+		{ label: 'Email', value: patient.email },
+		{ label: 'Alamat', value: patient.address }
 	]);
 </script>
 
@@ -63,6 +69,14 @@
 			</ActionButton>
 		{/if}
 	</PageHeader>
+
+	<Card.Root class="mx-auto max-w-3xl">
+		<Card.Header><Card.Title>Alergi</Card.Title></Card.Header>
+		<Card.Content class="space-y-4">
+			<AllergyNotice allergy={patient} />
+			{#if canEdit}<AllergyForm data={data.allergyForm} />{/if}
+		</Card.Content>
+	</Card.Root>
 
 	<Card.Root class="mx-auto max-w-3xl">
 		<Card.Header><Card.Title>Biodata</Card.Title></Card.Header>

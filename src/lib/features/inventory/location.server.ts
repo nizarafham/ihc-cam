@@ -1,7 +1,9 @@
 import { grantCoversCompany, type Grant } from '#lib/features/account/grants.ts';
 import { SCOPE_KIND } from '#lib/features/account/constants.ts';
+import { AUDIT_ENTITY } from '#lib/features/audit/constants.ts';
+import type { Actor } from '#lib/server/authz.ts';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
-import { NotFoundError } from '#lib/server/errors.ts';
+import { NotFoundError, OutOfScopeError } from '#lib/server/errors.ts';
 import { LOCATION_KIND, WAREHOUSE_CODE, WAREHOUSE_NAME } from './constants.ts';
 import * as repository from './repository.server.ts';
 
@@ -59,10 +61,17 @@ export function canAccessLocation(grants: readonly Grant[], location: Location):
 // Di luar scope dijawab 404 supaya keberadaan lokasi lain tidak terungkap (ERR-17).
 export async function findAccessibleLocation(
 	db: DbOrTx,
-	grants: readonly Grant[],
+	actor: Actor,
 	locationId: number
 ): Promise<Location> {
 	const location = await repository.findLocationById(db, locationId);
-	if (!location || !canAccessLocation(grants, location)) throw new NotFoundError();
+	if (!location) throw new NotFoundError();
+	if (!canAccessLocation(actor.grants, location)) {
+		throw new OutOfScopeError(actor, {
+			entityType: AUDIT_ENTITY.LOCATION,
+			entityId: locationId,
+			companyId: location.companyId
+		});
+	}
 	return location;
 }

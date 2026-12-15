@@ -11,7 +11,14 @@ import {
 	type LedgerTxnType,
 	type ReferenceType
 } from './constants.ts';
-import { getLedger, getLowStock, getStock, listItemMinimumPage } from './service.server.ts';
+import { expiryText } from './expiry-text.ts';
+import {
+	getExpiringStock,
+	getLedger,
+	getLowStock,
+	getStock,
+	listItemMinimumPage
+} from './service.server.ts';
 
 // Laporan stok, stok menipis, dan riwayat stok (D-81). Jumlah dalam satuan dasar (D-47).
 
@@ -22,7 +29,12 @@ function batchText(batch: StockRow['batches'][number]) {
 	const qty = formatNumber(batch.qty);
 	if (batch.batchNumber === NO_BATCH) return `Tanpa batch: ${qty}`;
 	const expiry = batch.expiresOn ? formatCalendarDate(batch.expiresOn) : '-';
-	return `${batch.batchNumber} (ED ${expiry}${batch.isExpired ? ', kedaluwarsa' : ''}): ${qty}`;
+	const note = batch.isExpired
+		? ', kedaluwarsa'
+		: batch.isExpiringSoon
+			? ', segera kedaluwarsa'
+			: '';
+	return `${batch.batchNumber} (ED ${expiry}${note}): ${qty}`;
 }
 
 function stockNote(row: StockRow) {
@@ -73,6 +85,22 @@ export async function lowStockReport(actor: Actor, paging: Paging) {
 		{ header: 'Satuan', value: (row) => row.baseUnitName, width: 12 }
 	];
 	return buildReport({ title: 'Stok Menipis', columns, rows, total, paging });
+}
+
+export async function expiringStockReport(actor: Actor, paging: Paging) {
+	const { rows, total } = await getExpiringStock(actor, paging);
+	type Row = (typeof rows)[number];
+	const columns: ReportColumn<Row>[] = [
+		{ header: 'Lokasi', value: (row) => row.locationName, width: 24 },
+		{ header: 'Kode', value: (row) => row.code, width: 14 },
+		{ header: 'Nama', value: (row) => row.name, width: 28 },
+		{ header: 'Batch', value: (row) => row.batchNumber, width: 14 },
+		{ header: 'Jumlah', value: (row) => row.qty, width: 10 },
+		{ header: 'Satuan', value: (row) => row.baseUnitName, width: 12 },
+		{ header: 'Kedaluwarsa', value: (row) => formatCalendarDate(row.expiresOn), width: 18 },
+		{ header: 'Status', value: (row) => expiryText(row.daysLeft), width: 20 }
+	];
+	return buildReport({ title: 'Stok Kedaluwarsa', columns, rows, total, paging });
 }
 
 export async function ledgerReport(actor: Actor, query: Parameters<typeof getLedger>[1]) {

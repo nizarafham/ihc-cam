@@ -3,9 +3,11 @@ import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
 import { containsPattern } from '#lib/server/db/like.ts';
 import { alias } from 'drizzle-orm/mysql-core';
 import { clinics, patients, patientTransfers, user } from '#lib/server/db/schema/index.ts';
+import type { AllergyStatus } from './constants.ts';
 
+// Untuk hasil pencarian: hanya identitas, tanpa kontak dan alergi.
 // Satu perusahaan punya satu klinik (D-44), jadi join ini tidak menggandakan baris.
-const patientColumns = {
+const summaryColumns = {
 	id: patients.id,
 	companyId: patients.companyId,
 	companyName: clinics.companyName,
@@ -16,8 +18,18 @@ const patientColumns = {
 	name: patients.name,
 	birthDate: patients.birthDate,
 	sex: patients.sex,
-	department: patients.department,
-	email: patients.email
+	department: patients.department
+};
+
+const patientColumns = {
+	...summaryColumns,
+	jobTitle: patients.jobTitle,
+	workLocation: patients.workLocation,
+	email: patients.email,
+	phone: patients.phone,
+	address: patients.address,
+	allergyStatus: patients.allergyStatus,
+	allergies: patients.allergies
 };
 
 export type PatientValues = {
@@ -26,7 +38,11 @@ export type PatientValues = {
 	birthDate: string;
 	sex: string;
 	department: string | null;
+	jobTitle: string | null;
+	workLocation: string | null;
 	email: string | null;
+	phone: string | null;
+	address: string | null;
 };
 
 export async function searchPatients(
@@ -35,7 +51,7 @@ export async function searchPatients(
 ) {
 	const pattern = containsPattern(filter.search);
 	return db
-		.select(patientColumns)
+		.select(summaryColumns)
 		.from(patients)
 		.innerJoin(clinics, eq(clinics.companyId, patients.companyId))
 		.where(
@@ -63,7 +79,7 @@ export async function findPatientByEmployeeNumber(
 	employeeNumber: string
 ) {
 	const [row] = await db
-		.select(patientColumns)
+		.select(summaryColumns)
 		.from(patients)
 		.innerJoin(clinics, eq(clinics.companyId, patients.companyId))
 		.where(and(eq(patients.companyId, companyId), eq(patients.employeeNumber, employeeNumber)));
@@ -76,7 +92,7 @@ export async function listPatientsByIdentity(
 	identity: { name: string; birthDate: string }
 ) {
 	return db
-		.select(patientColumns)
+		.select(summaryColumns)
 		.from(patients)
 		.innerJoin(clinics, eq(clinics.companyId, patients.companyId))
 		.where(
@@ -144,16 +160,30 @@ export async function updatePatient(
 		.where(eq(patients.id, patientId));
 }
 
+export async function updateAllergy(
+	db: DbOrTx,
+	patientId: number,
+	values: { allergyStatus: AllergyStatus; allergies: string | null },
+	updatedBy: string
+) {
+	await db
+		.update(patients)
+		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.where(eq(patients.id, patientId));
+}
+
 export type Employment = {
 	companyId: string;
 	employeeNumber: string | null;
 	department: string | null;
+	jobTitle: string | null;
+	workLocation: string | null;
 };
 
 export async function updateEmployment(
 	db: DbOrTx,
 	patientId: number,
-	values: Employment & { email: string | null },
+	values: Employment & { email: string | null; phone: string | null; address: string | null },
 	updatedBy: string
 ) {
 	await db
@@ -169,9 +199,13 @@ export async function insertTransfer(
 		fromCompanyId: string;
 		fromEmployeeNumber: string | null;
 		fromDepartment: string | null;
+		fromJobTitle: string | null;
+		fromWorkLocation: string | null;
 		toCompanyId: string;
 		toEmployeeNumber: string | null;
 		toDepartment: string | null;
+		toJobTitle: string | null;
+		toWorkLocation: string | null;
 		transferredBy: string;
 	}
 ) {

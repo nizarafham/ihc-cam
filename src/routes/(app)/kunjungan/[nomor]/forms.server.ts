@@ -17,6 +17,8 @@ import {
 	type SoapInput
 } from '#lib/features/encounter/schema.ts';
 import type { getEncounter } from '#lib/features/encounter/service.server.ts';
+import { ALLERGY_STATUS, type AllergyStatus } from '#lib/features/patient/constants.ts';
+import type { AllergyInput } from '#lib/features/patient/schema.ts';
 import { referralDraft } from '#lib/features/letter/referral-draft.ts';
 import { referralSchema, sickLeaveSchema } from '#lib/features/letter/schema.ts';
 import { performProcedureSchema } from '#lib/features/procedure/schema.ts';
@@ -27,14 +29,24 @@ type Dispensings = Awaited<ReturnType<typeof listDispensings>>;
 // Kolom desimal dibaca dari DB sebagai teks, sedangkan form memakai angka.
 const toNumber = (value: string | null) => (value === null ? null : Number(value));
 
-function assessmentValues(assessment: Detail['assessment']): Partial<AssessmentInput> {
+// Alergi diisi dari data pasien, jadi perawat hanya memastikan dan tidak menulis ulang (D-84).
+function allergyOf({ allergy }: Detail): AllergyInput {
+	return {
+		allergyStatus: (allergy?.allergyStatus ?? ALLERGY_STATUS.UNKNOWN) as AllergyStatus,
+		allergies: allergy?.allergies ?? ''
+	};
+}
+
+function assessmentValues(detail: Detail): Partial<AssessmentInput> {
+	const { assessment } = detail;
 	// Triase sengaja kosong supaya perawat memilih sendiri, bukan hijau otomatis.
-	if (!assessment) return { triage: '' as AssessmentInput['triage'] };
+	if (!assessment) return { triage: '' as AssessmentInput['triage'], ...allergyOf(detail) };
 	return {
 		...assessment,
+		...allergyOf(detail),
 		triage: assessment.triage as AssessmentInput['triage'],
 		history: assessment.history ?? '',
-		allergies: assessment.allergies ?? '',
+		routineMedication: assessment.routineMedication ?? '',
 		workRisk: assessment.workRisk ?? '',
 		temperature: toNumber(assessment.temperature),
 		weightKg: toNumber(assessment.weightKg),
@@ -71,7 +83,7 @@ export async function visitForms(detail: Detail, dispensings: Dispensings) {
 		referral
 	] = await Promise.all([
 		permissions.canEditAssessment
-			? superValidate(assessmentValues(detail.assessment), zod4(assessmentSchema), {
+			? superValidate(assessmentValues(detail), zod4(assessmentSchema), {
 					id: 'asesmen',
 					errors: false
 				})

@@ -16,6 +16,7 @@ export const REPORT = {
 	PROCEDURES: 'tindakan',
 	STOCK: 'stok',
 	LOW_STOCK: 'stok-menipis',
+	EXPIRING_STOCK: 'stok-kedaluwarsa',
 	LEDGER: 'riwayat-stok',
 	SUPPLIERS: 'pemasok',
 	RECEIPTS: 'penerimaan-barang',

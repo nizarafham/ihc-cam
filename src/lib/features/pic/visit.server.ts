@@ -10,7 +10,7 @@ import type { Actor } from '#lib/server/authz.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY } from './constants.ts';
 
 // PIC selalu berscope perusahaan; satu catatan audit untuk semua perusahaannya.
-export function picCompanyIds(actor: Actor): string[] {
+function picCompanyIds(actor: Actor): string[] {
 	const filter = companyFilterOf(actor.grants);
 	return filter.all ? [] : filter.companyIds.toSorted();
 }

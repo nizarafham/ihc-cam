@@ -4,7 +4,7 @@ import { PROCEDURE_MANAGER_ROLES } from '#lib/features/procedure/constants.ts';
 import { listProcedurePrices, setProcedurePrice } from '#lib/features/procedure/price.server.ts';
 import { getProcedure } from '#lib/features/procedure/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { noticeFailure } from '#lib/server/form-failure.ts';
 import { idParam } from '#lib/server/params.ts';
 import type { Actions, PageServerLoad } from './$types';

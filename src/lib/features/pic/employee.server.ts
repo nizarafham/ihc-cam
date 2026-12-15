@@ -1,17 +1,17 @@
 // Karyawan dan ringkasan MCU untuk PIC (FR-PIC-010 s/d FR-PIC-012, D-75).
 // medicalcitra hanya mengirim MCU dari perusahaan PIC, bukan dari PT sebelumnya (D-09, D-10).
 import { ROLE } from '#lib/features/account/constants.ts';
-import { grantCoversCompany } from '#lib/features/account/grants.ts';
+import { grantsForRoles } from '#lib/features/account/grants.ts';
 import { listCompanyOptions } from '#lib/features/account/service.server.ts';
 import { recordViewOnce } from '#lib/features/audit/service.server.ts';
 import { ringkasanClient } from '#lib/integrations/medicalcitra/index.server.ts';
 import type { ActingContext, EmployeeSummary } from '#lib/integrations/medicalcitra/types.ts';
 import type { Paging } from '#lib/list-query.ts';
 import { auditActor, type RequestContext } from '#lib/server/audit.ts';
-import type { Actor } from '#lib/server/authz.ts';
+import { requireScope, type Actor } from '#lib/server/authz.ts';
 import { AppError, NotFoundError } from '#lib/server/errors.ts';
 import { log } from '#lib/server/log.ts';
-import { AUDIT_ACTION, AUDIT_ENTITY, EMPLOYEE_SEARCH_LIMIT } from './constants.ts';
+import { AUDIT_ACTION, AUDIT_ENTITY, EMPLOYEE_SEARCH_LIMIT, PIC_ROLES } from './constants.ts';
 
 export async function listPicCompanies(actor: Actor) {
 	return listCompanyOptions(actor);
@@ -19,10 +19,7 @@ export async function listPicCompanies(actor: Actor) {
 
 // Perusahaan di luar scope PIC dijawab 404 (ERR-17).
 function actingFor(actor: Actor, companyId: string): ActingContext {
-	const covers = actor.grants.some(
-		(grant) => grant.role === ROLE.PIC && grantCoversCompany(grant, companyId)
-	);
-	if (!covers) throw new NotFoundError();
+	requireScope({ ...actor, grants: grantsForRoles(actor.grants, PIC_ROLES) }, companyId);
 	return { userId: actor.userId, role: ROLE.PIC, companyId };
 }
 

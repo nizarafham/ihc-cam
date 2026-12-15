@@ -14,6 +14,8 @@ export default defineConfig({
 	webServer: {
 		command: 'pnpm build && pnpm preview',
 		port: PORT,
+		// Build saja butuh sekitar 45 detik; batas bawaan 60 detik terlewati saat komputer sibuk.
+		timeout: 180_000,
 		reuseExistingServer: !process.env.CI,
 		env: { BETTER_AUTH_URL: BASE_URL }
 	}

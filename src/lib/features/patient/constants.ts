@@ -8,6 +8,21 @@ export const SEX_LABEL: Record<Sex, string> = {
 	FEMALE: 'Perempuan'
 };
 
+// Dicatat di pasien, bukan di kunjungan (D-84). "Belum ditanyakan" berbeda dari "tidak ada alergi".
+export const ALLERGY_STATUS = {
+	UNKNOWN: 'UNKNOWN',
+	NONE: 'NONE',
+	KNOWN: 'KNOWN'
+} as const;
+
+export type AllergyStatus = (typeof ALLERGY_STATUS)[keyof typeof ALLERGY_STATUS];
+
+export const ALLERGY_STATUS_LABEL: Record<AllergyStatus, string> = {
+	UNKNOWN: 'Belum ditanyakan',
+	NONE: 'Tidak ada alergi',
+	KNOWN: 'Ada alergi'
+};
+
 // Dokter dan perawat bekerja di klinik dalam scope-nya, dengan satu role (D-69).
 export const CLINICAL_ROLES: readonly Role[] = [ROLE.CLINIC_STAFF];
 
@@ -20,6 +35,7 @@ export const AUDIT_ACTION = {
 	PATIENT_CREATED: 'PATIENT_CREATED',
 	PATIENT_UPDATED: 'PATIENT_UPDATED',
 	PATIENT_TRANSFERRED: 'PATIENT_TRANSFERRED',
+	PATIENT_ALLERGY_UPDATED: 'PATIENT_ALLERGY_UPDATED',
 	PATIENT_VIEWED: 'PATIENT_VIEWED',
 	MCU_SUMMARY_VIEWED: 'MCU_SUMMARY_VIEWED'
 } as const;

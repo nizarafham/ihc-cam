@@ -2,7 +2,9 @@ import { and, eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { addDays, todayInJakarta } from '#lib/dates.ts';
 import { ROLE } from '#lib/features/account/constants.ts';
+import { updateAllergy } from '#lib/features/patient/allergy.server.ts';
 import {
+	ALLERGY_STATUS,
 	AUDIT_ACTION as PATIENT_AUDIT_ACTION,
 	PATIENT_SEARCH_LIMIT,
 	SEX
@@ -530,6 +532,104 @@ describe('data pasien (D-59)', () => {
 	});
 });
 
+describe('data pekerjaan dan kontak pasien (D-87)', () => {
+	const WORK = { jobTitle: 'Operator', workLocation: 'Gedung B' };
+	const CONTACT = { phone: '0812 0000 0001', address: 'Jl. Contoh 1' };
+
+	it('kunjungan menyimpan jabatan dan ruangan saat itu, perubahannya tercatat di audit', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx, 'CMP-ENC', { ...WORK, ...CONTACT });
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			expect(encounter).toMatchObject(WORK);
+
+			const changes = { ...WORK, ...CONTACT, jobTitle: 'Supervisor' };
+			await updatePatient(
+				s.nurse,
+				encounter.patientId,
+				patientInput(s.companyId, changes),
+				context
+			);
+			expect(await getPatient(s.nurse, encounter.patientId, context)).toMatchObject(changes);
+			expect((await detail(s.nurse, s.encounterId)).encounter.jobTitle).toBe('Operator');
+			const [log] = await tx
+				.select({ before: auditLogs.before, after: auditLogs.after })
+				.from(auditLogs)
+				.where(
+					and(
+						eq(auditLogs.action, PATIENT_AUDIT_ACTION.PATIENT_UPDATED),
+						eq(auditLogs.entityId, String(encounter.patientId))
+					)
+				);
+			expect(log).toMatchObject({ before: { ...WORK, ...CONTACT }, after: changes });
+		});
+	});
+
+	it('pencarian pasien tidak memuat kontak dan alergi', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx, 'CMP-ENC', { ...WORK, ...CONTACT });
+			const [found] = await searchPatientsForVisit(s.nurse, 'EMP-T1');
+			expect(found).toMatchObject({ name: 'PASIEN TEST' });
+			expect(JSON.stringify(found)).not.toMatch(/0812|Jl. Contoh|allerg/);
+		});
+	});
+});
+
+describe('alergi pasien (D-84)', () => {
+	const PENICILLIN = { allergyStatus: ALLERGY_STATUS.KNOWN, allergies: 'Penisilin' };
+	const NO_ALLERGY = { allergyStatus: ALLERGY_STATUS.NONE, allergies: '' };
+
+	const allergyLogs = (tx: Tx, patientId: number) =>
+		tx
+			.select({ before: auditLogs.before, after: auditLogs.after })
+			.from(auditLogs)
+			.where(
+				and(
+					eq(auditLogs.action, PATIENT_AUDIT_ACTION.PATIENT_ALLERGY_UPDATED),
+					eq(auditLogs.entityId, String(patientId))
+				)
+			)
+			.orderBy(auditLogs.id);
+
+	it('yang dicatat di asesmen terlihat di kunjungan berikutnya', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const first = await detail(s.nurse, s.encounterId);
+			const { patientId } = first.encounter;
+			expect(first.allergy).toEqual({ allergyStatus: ALLERGY_STATUS.UNKNOWN, allergies: null });
+
+			const assessment = { ...ASSESSMENT, ...PENICILLIN };
+			await saveAssessment(s.nurse, s.encounterId, assessment, context);
+			// Menyimpan ulang tanpa mengubah alergi tidak menambah catatan audit.
+			await saveAssessment(s.nurse, s.encounterId, { ...assessment, pulse: 88 }, context);
+			expect(await allergyLogs(tx, patientId)).toEqual([
+				{ before: { allergyStatus: ALLERGY_STATUS.UNKNOWN, allergies: null }, after: PENICILLIN }
+			]);
+
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+			const { id: nextId } = await startVisit(s.nurse, { patientId }, context);
+			expect((await detail(s.nurse, nextId)).allergy).toEqual(PENICILLIN);
+		});
+	});
+
+	it('diubah dari halaman pasien tanpa mengubah asesmen yang sudah ada', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx);
+			const { encounter } = await detail(s.nurse, s.encounterId);
+			await saveAssessment(s.nurse, s.encounterId, { ...ASSESSMENT, ...PENICILLIN }, context);
+			await updateAllergy(s.doctor, encounter.patientId, NO_ALLERGY, context);
+
+			const { allergy, assessment } = await detail(s.nurse, s.encounterId);
+			expect(allergy).toEqual({ allergyStatus: ALLERGY_STATUS.NONE, allergies: null });
+			expect(assessment).toMatchObject(PENICILLIN);
+
+			const outsider = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-LAIN');
+			await expect(
+				updateAllergy(outsider, encounter.patientId, PENICILLIN, context)
+			).rejects.toThrow(NotFoundError);
+		});
+	});
+});
+
 describe('pasien pindah perusahaan (D-70)', () => {
 	const NEW_COMPANY = 'CMP-BARU';
 	const moved = () => patientInput(NEW_COMPANY, { employeeNumber: 'EMP-B1', department: 'Gudang' });
@@ -573,6 +673,22 @@ describe('pasien pindah perusahaan (D-70)', () => {
 			await expect(getPatient(s.nurse, s.patientId, context)).rejects.toThrow(NotFoundError);
 			expect((await detail(s.nurse, s.encounterId)).encounter.employeeNumber).toBe('EMP-T1');
 			await expect(detail(s.nurse, newId)).rejects.toThrow(NotFoundError);
+		});
+	});
+
+	it('kontak dan alergi ikut pindah; klinik lama tidak melihat alergi yang baru', async () => {
+		await withRollback(async (tx) => {
+			const s = await setupMove(tx);
+			const contact = { phone: '0812 0000 0002', address: 'Jl. Contoh 2' };
+			await updatePatient(s.nurse, s.patientId, patientInput(s.companyId, contact), context);
+			const allergy = { allergyStatus: ALLERGY_STATUS.KNOWN, allergies: 'Penisilin' };
+			await updateAllergy(s.nurse, s.patientId, allergy, context);
+			await finishEncounter(s.nurse, s.encounterId, FINISH, context);
+
+			const { id: newId } = await transferAndStartVisit(s.newNurse, s.patientId, moved(), context);
+			expect(await getPatient(s.newNurse, s.patientId, context)).toMatchObject(contact);
+			expect((await detail(s.newNurse, newId)).allergy).toEqual(allergy);
+			expect((await detail(s.nurse, s.encounterId)).allergy).toBeNull();
 		});
 	});
 

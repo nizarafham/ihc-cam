@@ -44,7 +44,8 @@ test('menonaktifkan dan mengaktifkan lagi memberi pemberitahuan berhasil', async
 	await row.getByRole('button', { name: 'Nonaktifkan' }).click();
 	await confirm(page, 'Nonaktifkan');
 	await expect(notice(page, 'success')).toHaveText('Satuan dinonaktifkan.');
-	await row.getByRole('button', { name: 'Aktifkan' }).click();
+	// Tanpa `exact`, "Nonaktifkan" ikut cocok dan bisa terklik sebelum tabelnya berubah.
+	await row.getByRole('button', { name: 'Aktifkan', exact: true }).click();
 	await confirm(page, 'Aktifkan');
 	await expect(notice(page, 'success').filter({ hasText: 'Satuan diaktifkan.' })).toBeVisible();
 });

@@ -9,7 +9,7 @@ import {
 } from '#lib/features/inventory/schema.ts';
 import { getAdjustmentContext, postAdjustment } from '#lib/features/inventory/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { formFailure } from '#lib/server/form-failure.ts';
 import type { Actions, PageServerLoad } from './$types';
 

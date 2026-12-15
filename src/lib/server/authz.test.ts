@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ROLE } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
 import { requireRole, requireScope, requireUser } from './authz.ts';
+import { OutOfScopeError } from './errors.ts';
 
 const user = { id: 'user-1', name: 'Uji', email: 'uji@ihc.test', isActive: true };
 
@@ -61,6 +62,7 @@ describe('requireScope', () => {
 
 		const thrown = catchThrown(() => requireScope(actor, 'B'));
 
-		expect(isHttpError(thrown, 404)).toBe(true);
+		expect(thrown).toBeInstanceOf(OutOfScopeError);
+		expect(thrown).toMatchObject({ status: 404, userMessage: 'Data tidak ditemukan.' });
 	});
 });

@@ -7,6 +7,11 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import {
+		ALLERGY_STATUS,
+		ALLERGY_STATUS_LABEL,
+		type AllergyStatus
+	} from '#lib/features/patient/constants.ts';
 	import { TRIAGE, TRIAGE_LABEL, type Triage } from '../constants.ts';
 	import { assessmentSchema, type AssessmentInput } from '../schema.ts';
 
@@ -43,7 +48,7 @@
 	] as const;
 	const NOTES = [
 		{ name: 'history', label: 'Riwayat singkat' },
-		{ name: 'allergies', label: 'Alergi dan obat rutin' },
+		{ name: 'routineMedication', label: 'Obat rutin' },
 		{ name: 'workRisk', label: 'Faktor risiko kerja' }
 	] as const;
 </script>
@@ -96,6 +101,47 @@
 				<Form.FieldErrors />
 			</Form.Field>
 		{/each}
+	</div>
+
+	<div class="grid gap-4 sm:grid-cols-3">
+		<Form.Field {form} name="allergyStatus">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Alergi</Form.Label>
+					<Select.Root
+						type="single"
+						name={props.name}
+						value={$formData.allergyStatus}
+						onValueChange={(value: string) => ($formData.allergyStatus = value as AllergyStatus)}
+					>
+						<Select.Trigger {...props} class="w-full">
+							{ALLERGY_STATUS_LABEL[$formData.allergyStatus]}
+						</Select.Trigger>
+						<Select.Content>
+							{#each Object.values(ALLERGY_STATUS) as status (status)}
+								<Select.Item value={status} label={ALLERGY_STATUS_LABEL[status]} />
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
+		{#if $formData.allergyStatus === ALLERGY_STATUS.KNOWN}
+			<Form.Field {form} name="allergies" class="sm:col-span-2">
+				<Form.Control>
+					{#snippet children({ props })}
+						<Form.Label>Penyebab alergi</Form.Label>
+						<Input
+							{...props}
+							bind:value={$formData.allergies}
+							placeholder="Contoh: amoxicillin, udang"
+						/>
+					{/snippet}
+				</Form.Control>
+				<Form.FieldErrors />
+			</Form.Field>
+		{/if}
 	</div>
 
 	<div class="grid gap-4 sm:grid-cols-3">

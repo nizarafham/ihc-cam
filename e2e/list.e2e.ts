@@ -203,6 +203,7 @@ const REPORTS: [name: string, email: string, title: string][] = [
 	['tindakan', 'admin.satu@ihc.test', 'Tindakan'],
 	['stok', 'perawat.satu@ihc.test', 'Stok'],
 	['stok-menipis', 'farmasi.cam@ihc.test', 'Stok Menipis'],
+	['stok-kedaluwarsa', 'farmasi.cam@ihc.test', 'Stok Kedaluwarsa'],
 	['riwayat-stok', 'farmasi.cam@ihc.test', 'Riwayat Stok'],
 	['pemasok', 'farmasi.cam@ihc.test', 'Pemasok'],
 	['penerimaan-barang', 'farmasi.cam@ihc.test', 'Penerimaan Barang'],

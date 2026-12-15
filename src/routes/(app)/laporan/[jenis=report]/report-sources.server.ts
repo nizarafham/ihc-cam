@@ -3,6 +3,7 @@ import { ROLE, ROLES_MANAGING_USERS, type Role } from '#lib/features/account/con
 import { clinicReport, userReport } from '#lib/features/account/report.server.ts';
 import { readUserListQuery } from '#lib/features/account/schema.ts';
 import { auditLogReport } from '#lib/features/audit/report.server.ts';
+import { recordReportDownload } from '#lib/features/audit/service.server.ts';
 import { readAuditLogQuery } from '#lib/features/audit/schema.ts';
 import { CATALOG_MANAGER_ROLES, ITEM_DETAIL_LIST } from '#lib/features/catalog/constants.ts';
 import { itemPriceReport, itemReport, unitReport } from '#lib/features/catalog/report.server.ts';
@@ -16,6 +17,7 @@ import {
 import { readQueueQuery, readVisitHistoryQuery } from '#lib/features/encounter/schema.ts';
 import { STOCK_MANAGER_ROLES, STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
 import {
+	expiringStockReport,
 	itemMinimumReport,
 	ledgerReport,
 	lowStockReport,
@@ -50,7 +52,8 @@ import {
 	type ReportName
 } from '#lib/report.ts';
 import type { RequestContext } from '#lib/server/audit.ts';
-import type { Actor } from '#lib/server/authz.ts';
+import { requireRole, type Actor } from '#lib/server/authz.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { idParam } from '#lib/server/params.ts';
 
 // Setiap laporan memakai role, pembaca query, dan service yang sama dengan halaman daftarnya,
@@ -59,18 +62,13 @@ type ReportSource = {
 	roles: Role | readonly Role[];
 	// Halaman asal, untuk tombol kembali di halaman cetak.
 	listHref: (params: URLSearchParams) => string;
-	// Format dibawa supaya unduhan yang wajib dicatat (PIC, FR-PIC-013) tahu jenis berkasnya.
-	build: (
-		actor: Actor,
-		params: URLSearchParams,
-		context: RequestContext & { format: ReportFormat }
-	) => Promise<Report>;
+	build: (actor: Actor, params: URLSearchParams, context: RequestContext) => Promise<Report>;
 };
 
 // Id yang tidak valid dijawab 404, sama seperti halaman detailnya.
 const ownerId = (params: URLSearchParams) => idParam(params.get(REPORT_OWNER_PARAM) ?? '');
 
-export const REPORT_SOURCES: Record<ReportName, ReportSource> = {
+const REPORT_SOURCES: Record<ReportName, ReportSource> = {
 	[REPORT.VISIT_QUEUE]: {
 		roles: RECORD_VIEWER_ROLES,
 		listHref: () => resolve('/(app)/kunjungan'),
@@ -120,6 +118,11 @@ export const REPORT_SOURCES: Record<ReportName, ReportSource> = {
 		roles: STOCK_VIEWER_ROLES,
 		listHref: () => resolve('/(app)/stok/menipis'),
 		build: (actor, params) => lowStockReport(actor, readListQuery(params).paging)
+	},
+	[REPORT.EXPIRING_STOCK]: {
+		roles: STOCK_VIEWER_ROLES,
+		listHref: () => resolve('/(app)/stok/kedaluwarsa'),
+		build: (actor, params) => expiringStockReport(actor, readListQuery(params).paging)
 	},
 	[REPORT.LEDGER]: {
 		roles: STOCK_MANAGER_ROLES,
@@ -189,3 +192,20 @@ export const REPORT_SOURCES: Record<ReportName, ReportSource> = {
 			patientVisitReport(actor, ownerId(params), readListQuery(params), context)
 	}
 };
+
+type ReportRequest = { locals: App.Locals; params: { jenis: ReportName }; url: URL };
+
+// Dipakai halaman cetak dan file Excel, supaya hak akses dan pencatatannya sama (D-81, D-88).
+export async function openReport({ locals, params, url }: ReportRequest, format: ReportFormat) {
+	const source = REPORT_SOURCES[params.jenis];
+	const actor = requireRole(locals, source.roles);
+	const context = { requestId: locals.requestId };
+	const report = await withHttpErrors(() => source.build(actor, url.searchParams, context));
+	await recordReportDownload(actor, context, {
+		name: params.jenis,
+		format,
+		ownerId: url.searchParams.get(REPORT_OWNER_PARAM),
+		report
+	});
+	return { report, listHref: source.listHref(url.searchParams) };
+}

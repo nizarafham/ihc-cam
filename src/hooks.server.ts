@@ -1,6 +1,4 @@
-import { building } from '$app/env';
 import { sequence, type Handle, type HandleServerError } from '@sveltejs/kit/hooks';
-import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { getGrantsForUser } from '#lib/features/account/service.server.ts';
 import { auth } from '#lib/server/auth.ts';
 import { log } from '#lib/server/log.ts';
@@ -23,7 +21,9 @@ const handleSession: Handle = async ({ event, resolve }) => {
 		event.locals.grants = await getGrantsForUser(session.user.id);
 	}
 
-	return svelteKitHandler({ event, resolve, auth, building });
+	// Endpoint /api/auth milik Better Auth sengaja tidak dibuka: login dan ganti password hanya lewat
+	// form action, supaya batas percobaan dan audit tidak bisa dilewati (D-85).
+	return resolve(event);
 };
 
 // Hanya cek login. Role dan scope dicek di setiap load, action, dan endpoint.

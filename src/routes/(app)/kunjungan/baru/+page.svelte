@@ -34,7 +34,7 @@
 					? {
 							title: 'Pindahkan pasien ke perusahaan ini dan mulai kunjungan?',
 							description:
-								'NIK dan bagian diganti dengan isian form. Riwayat kunjungan di perusahaan sebelumnya ikut terbaca oleh IHC ini.',
+								'NIK dan data pekerjaan diganti dengan isian form. Riwayat kunjungan di perusahaan sebelumnya ikut terbaca oleh IHC ini.',
 							label: 'Pindahkan dan mulai'
 						}
 					: { title: 'Daftarkan pasien dan mulai kunjungan?', label: 'Simpan dan mulai' },

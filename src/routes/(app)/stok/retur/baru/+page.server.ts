@@ -6,7 +6,7 @@ import { returnContextQuerySchema, stockReturnSchema } from '#lib/features/stock
 import { getReturnContext, sendReturn } from '#lib/features/stock-return/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
 import type { CreatedDocument } from '#lib/server/document-number.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { formFailure } from '#lib/server/form-failure.ts';
 import type { Actions, PageServerLoad } from './$types';
 

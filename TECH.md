@@ -76,7 +76,8 @@ src/
       authz.ts                   # requireRole, requireScope
       audit.ts
       document-number.ts         # nomor dokumen per perusahaan per hari (D-79)
-      errors.ts
+      errors.ts                  # AppError dan turunannya; data perusahaan lain memakai OutOfScopeError (D-88)
+      http-errors.ts             # AppError → HTTP error di load dan endpoint, mencatat akses yang ditolak
     format.ts                    # tanggal, angka, rupiah
 drizzle/                         # migrasi hasil drizzle-kit
 e2e/                             # Playwright
@@ -141,7 +142,7 @@ Transaksi:
 - Setiap halaman data punya state loading, kosong, dan error.
 - Setiap tabel punya kolom `No.` dan, jika ada aksi, kolom `Aksi` berisi tombol ikon + teks. Nama dan nomor bukan link. Isi tabel rata tengah (`layout.css`).
 - Tabel daftar memakai `ListTable`: jumlah baris di kiri atas, nomor halaman di kanan bawah, dan tabel lebar menggulung di dalam tabelnya. Form tambah dan edit milik halaman daftar tampil lewat `FormDialog`. Halaman dengan lebih dari satu tabel daftar memberi awalan parameter URL per tabel lewat `listParam` (misalnya `harga.cari`).
-- Setiap halaman daftar punya tombol Excel dan PDF lewat `ExportButtons`. Kolomnya ditulis sekali di `features/<fitur>/report.server.ts`, lalu didaftarkan di `routes/(app)/laporan/[jenis=report]/report-sources.server.ts` dengan role dan pembaca query yang sama dengan daftarnya (D-81).
+- Setiap halaman daftar punya tombol Excel dan PDF lewat `ExportButtons`. Kolomnya ditulis sekali di `features/<fitur>/report.server.ts`, lalu didaftarkan di `routes/(app)/laporan/[jenis=report]/report-sources.server.ts` dengan role dan pembaca query yang sama dengan daftarnya (D-81). Setiap unduhan dicatat di audit log lewat `openReport` (D-88).
 - Setiap aksi yang mengubah data dikonfirmasi, dan hasilnya tampil sebagai toast di kanan atas: form lewat `actionForm`, tombol lewat `ActionButton` atau `ReasonDialog`.
 - Warna status lewat `StatusBadge`, warna tombol lewat `tone`. Keduanya dari token tema.
 - Judul halaman lewat `PageHeader`, tanpa kalimat penjelasan. Filter halaman lewat `FilterMenu` di kanan judul, filter tanggal lewat `DateHead` di kepala kolom.

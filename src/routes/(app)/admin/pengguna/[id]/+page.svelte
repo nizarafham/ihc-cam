@@ -10,6 +10,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import AccessForm from '#lib/features/account/components/access-form.svelte';
+	import ResetPasswordForm from '#lib/features/account/components/reset-password-form.svelte';
 	import { ROLE_LABEL } from '#lib/features/account/constants.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
@@ -41,7 +42,7 @@
 			<Card.Title>Status akun</Card.Title>
 			<Card.Description>Dibuat {formatDateTime(data.user.createdAt)}</Card.Description>
 		</Card.Header>
-		<Card.Content class="flex items-center gap-4">
+		<Card.Content class="flex flex-wrap items-center gap-4">
 			<ActiveBadge isActive={data.user.isActive} />
 			{#if data.canManage}
 				<ActionButton
@@ -56,6 +57,17 @@
 				>
 					{toggleLabel}
 				</ActionButton>
+				<FormDialog
+					label="Atur ulang password"
+					icon={KeyRoundIcon}
+					title="Atur ulang password"
+					tone="info"
+					size="sm"
+				>
+					{#snippet children(close)}
+						<ResetPasswordForm data={data.passwordForm} userName={data.user.name} onDone={close} />
+					{/snippet}
+				</FormDialog>
 			{/if}
 		</Card.Content>
 	</Card.Root>

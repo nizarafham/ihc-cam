@@ -3,8 +3,8 @@ import { grantCoversCompany } from '#lib/features/account/grants.ts';
 import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { DbOrTx, Tx } from '#lib/server/db/create-db.ts';
-import { ConflictError, NotFoundError } from '#lib/server/errors.ts';
-import type { EncounterStatus } from './constants.ts';
+import { ConflictError, NotFoundError, OutOfScopeError } from '#lib/server/errors.ts';
+import { AUDIT_ENTITY, type EncounterStatus } from './constants.ts';
 import { encounterPermissions, type EncounterPermissions } from './permissions.ts';
 import * as repository from './repository.server.ts';
 
@@ -12,6 +12,7 @@ const NOT_ALLOWED_MESSAGE =
 	'Aksi ini tidak bisa dilakukan pada status kunjungan sekarang. Muat ulang halaman.';
 
 type Row = {
+	id: number;
 	companyId: string;
 	status: string;
 	doctorId: string | null;
@@ -30,8 +31,15 @@ function readsAsNewClinic(actor: Actor, row: Row): boolean {
 // Scope dicek per pasangan role dan perusahaan (D-40). Di luar scope dijawab 404 (ERR-17).
 // Hak aksi hanya dari role di perusahaan kunjungan itu.
 function withPermissions<T extends Row>(actor: Actor, row: T | undefined) {
-	const roles = row ? rolesFor(actor, row.companyId) : [];
-	if (!row || (roles.length === 0 && !readsAsNewClinic(actor, row))) throw new NotFoundError();
+	if (!row) throw new NotFoundError();
+	const roles = rolesFor(actor, row.companyId);
+	if (roles.length === 0 && !readsAsNewClinic(actor, row)) {
+		throw new OutOfScopeError(actor, {
+			entityType: AUDIT_ENTITY.ENCOUNTER,
+			entityId: row.id,
+			companyId: row.companyId
+		});
+	}
 	const status = row.status as EncounterStatus;
 	const permissions = encounterPermissions(
 		{ status, doctorId: row.doctorId },

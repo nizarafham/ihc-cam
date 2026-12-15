@@ -37,6 +37,8 @@
 	import ReferralForm from '#lib/features/letter/components/referral-form.svelte';
 	import SickLeaveForm from '#lib/features/letter/components/sick-leave-form.svelte';
 	import { ageInYears } from '#lib/features/patient/age.ts';
+	import { allergyWarning } from '#lib/features/patient/allergy.ts';
+	import AllergyNotice from '#lib/features/patient/components/allergy-notice.svelte';
 	import { SEX_LABEL, type Sex } from '#lib/features/patient/constants.ts';
 	import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
 	import type { PageProps } from './$types';
@@ -58,6 +60,8 @@
 			`${ageInYears(encounter.birthDate, todayInJakarta())} tahun`,
 			SEX_LABEL[encounter.sex as Sex],
 			encounter.department,
+			encounter.jobTitle,
+			encounter.workLocation,
 			encounter.clinicName
 		].filter(Boolean)
 	);
@@ -102,6 +106,7 @@
 				Kunjungan {encounter.number}, datang {formatDateTime(encounter.checkedInAt)}, diterima
 				{encounter.starterName}{encounter.doctorName ? `, diperiksa ${encounter.doctorName}` : ''}
 			</p>
+			{#if data.allergy}<AllergyNotice allergy={data.allergy} />{/if}
 			<EncounterActions
 				status={encounter.status}
 				isWorkAccident={encounter.isWorkAccident}
@@ -163,7 +168,11 @@
 						<DispensingList dispensings={data.dispensings} canCancel={permissions.canCare} />
 						{#if forms.dispense}
 							{#if data.items.length > 0}
-								<DispenseForm data={forms.dispense} items={data.items} />
+								<DispenseForm
+									data={forms.dispense}
+									items={data.items}
+									warning={data.allergy && allergyWarning(data.allergy)}
+								/>
 							{:else}
 								<p class="text-sm text-muted-foreground">Stok IHC kosong.</p>
 							{/if}

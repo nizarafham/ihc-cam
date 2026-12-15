@@ -37,7 +37,12 @@ import {
 	nextDocumentNumber,
 	type CreatedDocument
 } from '#lib/server/document-number.ts';
-import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
+import {
+	ConflictError,
+	NotFoundError,
+	OutOfScopeError,
+	ValidationError
+} from '#lib/server/errors.ts';
 import {
 	AUDIT_ACTION,
 	AUDIT_ENTITY,
@@ -87,13 +92,21 @@ function canView(visibility: RequestVisibility, request: RequestRow): boolean {
 	);
 }
 
+const outOfScope = (actor: Actor, request: RequestRow) =>
+	new OutOfScopeError(actor, {
+		entityType: AUDIT_ENTITY.STOCK_REQUEST,
+		entityId: request.id,
+		companyId: request.companyId
+	});
+
 // Klinik di luar scope dijawab 404, sama seperti permintaan yang tidak ada (ERR-17).
 async function requireVisibleRequest(actor: Actor, requestId: number): Promise<RequestRow> {
 	const [request, visibility] = await Promise.all([
 		repository.findRequestById(db, requestId),
 		visibilityOf(actor)
 	]);
-	if (!request || !canView(visibility, request)) throw new NotFoundError();
+	if (!request) throw new NotFoundError();
+	if (!canView(visibility, request)) throw outOfScope(actor, request);
 	return request;
 }
 
@@ -262,7 +275,7 @@ export async function createRequest(
 	context: RequestContext
 ): Promise<CreatedDocument> {
 	return db.transaction(async (tx) => {
-		const location = await findAccessibleLocation(tx, actor.grants, input.locationId);
+		const location = await findAccessibleLocation(tx, actor, input.locationId);
 		if (location.kind !== LOCATION_KIND.CLINIC || !location.companyId) {
 			throw new ValidationError('Permintaan stok hanya untuk IHC.');
 		}
@@ -541,7 +554,7 @@ export async function receiveRequest(
 			loadRequest(tx, requestId, STOCK_REQUEST_STATUS.SHIPPED),
 			repository.listShipments(tx, requestId)
 		]);
-		if (!isClinicMember(actor, request.companyId)) throw new NotFoundError();
+		if (!isClinicMember(actor, request.companyId)) throw outOfScope(actor, request);
 
 		const received = new Map(input.lines.map((line) => [line.shipmentId, line.qtyReceivedBase]));
 		const rows = shipments.map((shipment) => ({

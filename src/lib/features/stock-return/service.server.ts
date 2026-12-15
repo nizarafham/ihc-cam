@@ -26,7 +26,12 @@ import {
 	nextDocumentNumber,
 	type CreatedDocument
 } from '#lib/server/document-number.ts';
-import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
+import {
+	ConflictError,
+	NotFoundError,
+	OutOfScopeError,
+	ValidationError
+} from '#lib/server/errors.ts';
 import {
 	AUDIT_ACTION,
 	AUDIT_ENTITY,
@@ -111,7 +116,11 @@ export async function getReturn(actor: Actor, returnId: number) {
 	]);
 	if (!stockReturn) throw new NotFoundError();
 	if (locationIds !== null && !locationIds.includes(stockReturn.locationId)) {
-		throw new NotFoundError();
+		throw new OutOfScopeError(actor, {
+			entityType: AUDIT_ENTITY.STOCK_RETURN,
+			entityId: returnId,
+			companyId: stockReturn.companyId
+		});
 	}
 	return {
 		stockReturn,
@@ -124,17 +133,23 @@ export async function getReturn(actor: Actor, returnId: number) {
 }
 
 // Klinik yang dipilih harus dalam scope; jika hanya punya satu klinik, langsung dipakai.
-function pickLocation<T extends { id: number }>(locations: T[], locationId: number | undefined) {
+async function pickLocation<T extends { id: number }>(
+	actor: Actor,
+	locations: T[],
+	locationId: number | undefined
+) {
 	if (locationId === undefined) return locations.length === 1 ? locations[0] : undefined;
 	const location = locations.find((option) => option.id === locationId);
-	if (!location) throw new NotFoundError();
-	return location;
+	if (location) return location;
+	// Membedakan lokasi yang tidak ada dari milik perusahaan lain, yang percobaannya dicatat.
+	await findAccessibleLocation(db, actor, locationId);
+	throw new NotFoundError();
 }
 
 // Pilihan klinik dan stok bersaldo di klinik terpilih untuk form retur.
 export async function getReturnContext(actor: Actor, locationId: number | undefined) {
 	const locations = await senderLocations(actor);
-	const location = pickLocation(locations, locationId);
+	const location = await pickLocation(actor, locations, locationId);
 	const batches = location ? await getLocationBatches(actor, location.id) : [];
 	return { locations, location: location ?? null, batches };
 }
@@ -151,7 +166,7 @@ export async function sendReturn(
 	if (keys.size !== lines.length) throw new ValidationError('Batch yang sama dipilih dua kali.');
 
 	return db.transaction(async (tx) => {
-		const location = await findAccessibleLocation(tx, actor.grants, input.locationId);
+		const location = await findAccessibleLocation(tx, actor, input.locationId);
 		if (location.kind !== LOCATION_KIND.CLINIC || !location.companyId) {
 			throw new ValidationError('Retur hanya dari lokasi IHC.');
 		}

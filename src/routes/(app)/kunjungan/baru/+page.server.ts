@@ -78,7 +78,7 @@ export const actions: Actions = {
 		redirect(303, `/kunjungan/${visit.number}`);
 	},
 
-	// Orang yang sama dari perusahaan lain: dipindahkan dengan NIK dan bagian dari form (D-70).
+	// Orang yang sama dari perusahaan lain: dipindahkan dengan NIK dan data pekerjaan dari form (D-70).
 	pindah: async ({ request, locals }) => {
 		const actor = requireRole(locals, CLINICAL_ROLES);
 		const formData = await request.formData();

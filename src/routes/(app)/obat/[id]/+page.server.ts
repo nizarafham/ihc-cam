@@ -28,7 +28,7 @@ import { stockMinimumSchema } from '#lib/features/inventory/schema.ts';
 import { listItemMinimumPage, setStockMinimum } from '#lib/features/inventory/service.server.ts';
 import { readSearchListQuery } from '#lib/list-query.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { formFailure, noticeFailure } from '#lib/server/form-failure.ts';
 import { redirectPastLastPage } from '#lib/server/list-page.ts';
 import { idParam } from '#lib/server/params.ts';

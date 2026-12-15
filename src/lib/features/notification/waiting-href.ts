@@ -18,7 +18,8 @@ const LIST_HREF: Record<WaitingKind, () => string> = {
 	REQUEST_TO_SHIP: () =>
 		`${resolve('/(app)/stok/permintaan')}?status=${STOCK_REQUEST_STATUS.APPROVED}`,
 	RETURN_TO_RECEIVE: () => `${resolve('/(app)/stok/retur')}?status=${STOCK_RETURN_STATUS.SENT}`,
-	LOW_STOCK: () => resolve('/(app)/stok/menipis')
+	LOW_STOCK: () => resolve('/(app)/stok/menipis'),
+	EXPIRING_STOCK: () => resolve('/(app)/stok/kedaluwarsa')
 };
 
 export const waitingHref = (kind: WaitingKind): string => LIST_HREF[kind]();

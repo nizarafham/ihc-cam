@@ -72,3 +72,20 @@ export const userRoleScopes = mysqlTable(
 		index('user_role_scopes_company_idx').on(table.companyId)
 	]
 );
+
+// Percobaan login yang belum berhasil, untuk membatasi tebak password (D-85). Email disimpan apa
+// adanya, termasuk yang tidak terdaftar. Baris dihapus setelah berhasil atau lewat masa hitungnya.
+export const loginAttempts = mysqlTable(
+	'login_attempts',
+	{
+		id: bigint({ mode: 'number', unsigned: true }).autoincrement().primaryKey(),
+		email: varchar({ length: 255 }).notNull(),
+		createdAt: datetime({ fsp: 3 })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => [
+		index('login_attempts_email_idx').on(table.email, table.createdAt),
+		index('login_attempts_created_at_idx').on(table.createdAt)
+	]
+);

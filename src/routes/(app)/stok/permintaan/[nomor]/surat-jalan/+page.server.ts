@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { REQUEST_VIEWER_ROLES } from '#lib/features/stock-request/constants.ts';
 import { findRequestId, getRequest } from '#lib/features/stock-request/service.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import type { PageServerLoad } from './$types';
 
 // Surat jalan hanya ada setelah barang dikirim; tanpa nilai rupiah (D-49, D-50).

@@ -6,7 +6,7 @@ import { findEncounterId } from '#lib/features/encounter/service.server.ts';
 import { CLINICAL_ROLES } from '#lib/features/patient/constants.ts';
 import type { RequestContext } from '#lib/server/audit.ts';
 import { requireRole, type Actor } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { formFailure, noticeFailure } from '#lib/server/form-failure.ts';
 
 type Event = RequestEvent<{ nomor: string }>;

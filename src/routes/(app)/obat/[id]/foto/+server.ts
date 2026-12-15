@@ -2,7 +2,7 @@ import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
 import { getItemPhoto } from '#lib/features/catalog/photo.server.ts';
 import { STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { idParam } from '#lib/server/params.ts';
 import type { RequestHandler } from './$types';
 

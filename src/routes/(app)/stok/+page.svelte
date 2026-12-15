@@ -141,6 +141,8 @@
 										<span>{formatNumber(batch.qty)}</span>
 										{#if batch.isExpired}
 											<StatusBadge tone="danger">Kedaluwarsa</StatusBadge>
+										{:else if batch.isExpiringSoon}
+											<StatusBadge tone="warning">Segera kedaluwarsa</StatusBadge>
 										{/if}
 									</li>
 								{:else}

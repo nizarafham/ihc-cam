@@ -42,7 +42,7 @@ import { cancelProcedureSchema, performProcedureSchema } from '#lib/features/pro
 import { listProcedureOptions } from '#lib/features/procedure/service.server.ts';
 import { listMcuSummaries } from '#lib/features/patient/mcu-summary.server.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { visitForms } from './forms.server.ts';
 import { buttonAction, formAction } from './visit-action.server.ts';

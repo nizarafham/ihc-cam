@@ -14,6 +14,9 @@ export const WAREHOUSE_CODE = 'CAM';
 // Batch pengganti untuk item tanpa wajib batch (D-48).
 export const NO_BATCH = '';
 
+// Stok diperingatkan sejak 90 hari sebelum kedaluwarsa (D-86).
+export const EXPIRY_WARNING_DAYS = 90;
+
 export const LEDGER_TXN_TYPE = {
 	OPENING_BALANCE: 'OPENING_BALANCE',
 	PURCHASE_RECEIPT: 'PURCHASE_RECEIPT',

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? '';
+export const SEED_PASSWORD = process.env.SEED_PASSWORD ?? '';
 
 export async function submitLogin(page: Page, email: string, password = SEED_PASSWORD) {
 	await page.goto('/login');

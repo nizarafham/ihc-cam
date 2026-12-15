@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
+import { addDays, todayInJakarta } from '#lib/dates.ts';
 import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
 import type { Actor } from '#lib/server/authz.ts';
@@ -14,12 +15,15 @@ import {
 import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { resolveBatches } from './batch.server.ts';
-import { LEDGER_TXN_TYPE, NO_BATCH, STOCK_CONDITION } from './constants.ts';
+import { EXPIRY_WARNING_DAYS, LEDGER_TXN_TYPE, NO_BATCH, STOCK_CONDITION } from './constants.ts';
 import { postLedger } from './ledger.server.ts';
 import { ADJUSTMENT_DIRECTION, type AdjustmentInput } from './schema.ts';
 import {
+	countClinicExpiringStock,
 	countClinicLowStock,
+	countExpiringStock,
 	countLowStock,
+	getExpiringStock,
 	getLedger,
 	getLowStock,
 	getStock,
@@ -401,6 +405,113 @@ async function stockedItems(tx: Tx, locationId: number, actorUserId: string, cou
 		.insert(stockMinimums)
 		.values(items.map((item) => ({ itemId: item.itemId, locationId, minQty: 10 })));
 }
+
+// Satu item wajib batch dengan satu batch per tanggal kedaluwarsa, masing-masing bersaldo 5.
+async function stockedBatches(
+	tx: Tx,
+	locationId: number,
+	actorUserId: string,
+	expiryDates: string[]
+) {
+	const { itemId } = await insertTestItem(tx, { requiresBatch: true });
+	const batches = await resolveBatches(
+		tx,
+		expiryDates.map((expiresOn, index) => ({
+			item: { id: itemId, requiresBatch: true },
+			batchNumber: `B-${index}`,
+			expiresOn
+		}))
+	);
+	await postLedger(
+		tx,
+		batches.map(({ batchId }) => ({
+			locationId,
+			itemId,
+			batchId,
+			qtyDelta: 5,
+			txnType: LEDGER_TXN_TYPE.OPENING_BALANCE,
+			referenceType: null,
+			referenceId: null,
+			reason: 'test',
+			actorUserId
+		}))
+	);
+	return { itemId, batchIds: batches.map((batch) => batch.batchId) };
+}
+
+describe('stok kedaluwarsa dan yang akan kedaluwarsa (D-86)', () => {
+	const today = todayInJakarta();
+	const LAST_WARNED = addDays(today, EXPIRY_WARNING_DAYS);
+
+	it('memuat batch bersaldo sampai 90 hari ke depan, yang paling dulu di atas', async () => {
+		await withRollback(async (tx) => {
+			const { locationId } = await insertTestClinic(tx, 'TEST-EXP');
+			const nurse = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-EXP');
+			const totalBefore = await countExpiringStock();
+			const emptyDate = addDays(today, 5);
+			const { itemId, batchIds } = await stockedBatches(tx, locationId, nurse.userId, [
+				LAST_WARNED,
+				addDays(LAST_WARNED, 1),
+				today,
+				addDays(today, -1),
+				emptyDate
+			]);
+			// Batch yang saldonya habis tidak perlu ditindaklanjuti.
+			await postLedger(tx, [
+				{
+					locationId,
+					itemId,
+					batchId: batchIds[4] ?? 0,
+					qtyDelta: -5,
+					txnType: LEDGER_TXN_TYPE.ADJUSTMENT,
+					referenceType: null,
+					referenceId: null,
+					reason: 'test',
+					actorUserId: nurse.userId
+				}
+			]);
+
+			const { rows, total } = await getExpiringStock(nurse, TEST_LIST.paging);
+			expect(rows.map((row) => row.daysLeft)).toEqual([-1, 0, EXPIRY_WARNING_DAYS]);
+			expect(rows[0]).toMatchObject({ batchNumber: 'B-3', qty: 5, locationName: 'IHC TEST-EXP' });
+			// Angka di notifikasi sama dengan jumlah baris di daftarnya.
+			expect(total).toBe(3);
+			expect(await countClinicExpiringStock(nurse)).toBe(3);
+			expect(await countExpiringStock()).toBe(totalBefore + 3);
+
+			const stock = await getStock(nurse, { locationId, ...ALL_STOCK });
+			const soon = stock.rows[0]?.batches.filter((batch) => batch.isExpiringSoon);
+			expect(soon?.map((batch) => batch.expiresOn)).toEqual([today, LAST_WARNED]);
+		});
+	});
+
+	it('klinik lain tidak melihatnya', async () => {
+		await withRollback(async (tx) => {
+			const { locationId } = await insertTestClinic(tx, 'TEST-EXP-A');
+			await insertTestClinic(tx, 'TEST-EXP-B');
+			const other = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-EXP-B');
+			await stockedBatches(tx, locationId, other.userId, [today]);
+
+			expect(await getExpiringStock(other, TEST_LIST.paging)).toEqual({ rows: [], total: 0 });
+			expect(await countClinicExpiringStock(other)).toBe(0);
+		});
+	});
+
+	it('memakai jumlah query yang sama untuk 1 dan 50 batch', async () => {
+		await withRollback(async (tx) => {
+			const { locationId } = await insertTestClinic(tx, 'TEST-EXP-Q');
+			const nurse = await actorWith(tx, ROLE.CLINIC_STAFF, 'TEST-EXP-Q');
+			const queries = () => countQueries(() => getExpiringStock(nurse, TEST_LIST.paging));
+			await stockedBatches(tx, locationId, nurse.userId, [today]);
+			const single = await queries();
+			const dates = Array.from({ length: 49 }, (_, index) => addDays(today, index));
+			await stockedBatches(tx, locationId, nurse.userId, dates);
+
+			expect(await queries()).toBe(single);
+			expect((await getExpiringStock(nurse, TEST_LIST.paging)).rows).toHaveLength(50);
+		});
+	});
+});
 
 describe('daftar stok', () => {
 	it('memakai jumlah query yang sama untuk 1 dan 50 item di saldo, riwayat, dan stok menipis', async () => {

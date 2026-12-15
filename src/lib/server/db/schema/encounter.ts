@@ -15,7 +15,7 @@ import { user } from './auth.ts';
 import { createdAt, documentNumber, foreignId, primaryId, updatedAt, userId } from './columns.ts';
 import { patients } from './patient.ts';
 
-// Satu kunjungan ke klinik IHC. company_id dan department adalah snapshot saat kunjungan (BR-026).
+// Satu kunjungan ke klinik IHC. company_id dan data pekerjaan adalah snapshot saat kunjungan (BR-026).
 export const ihcEncounters = mysqlTable(
 	'ihc_encounters',
 	{
@@ -28,9 +28,11 @@ export const ihcEncounters = mysqlTable(
 			.notNull()
 			.references(() => clinics.id),
 		companyId: varchar({ length: 64 }).notNull(),
-		// NIK dan bagian disalin saat datang, karena pasien bisa pindah perusahaan (D-70).
+		// NIK dan pekerjaan disalin saat datang, karena pasien bisa pindah perusahaan (D-70).
 		employeeNumber: varchar({ length: 64 }),
 		department: varchar({ length: 255 }),
+		jobTitle: varchar({ length: 255 }),
+		workLocation: varchar({ length: 255 }),
 		status: varchar({ length: 32 }).notNull(),
 		isWorkAccident: boolean().notNull().default(false),
 		// Terisi sejak dokter mulai memeriksa; NULL berarti kunjungan ditangani perawat saja (D-67).
@@ -91,7 +93,10 @@ export const nursingAssessments = mysqlTable(
 		triage: varchar({ length: 16 }).notNull(),
 		chiefComplaint: text().notNull(),
 		history: text(),
+		// Salinan alergi pasien saat asesmen disimpan; yang berlaku sekarang ada di patients (D-84).
+		allergyStatus: varchar({ length: 32 }).notNull().default('UNKNOWN'),
 		allergies: text(),
+		routineMedication: text(),
 		workRisk: text(),
 		systolic: int({ unsigned: true }),
 		diastolic: int({ unsigned: true }),

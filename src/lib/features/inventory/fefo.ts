@@ -1,3 +1,6 @@
+import { addDays } from '#lib/dates.ts';
+import { EXPIRY_WARNING_DAYS } from './constants.ts';
+
 export type BatchStock = { batchId: number; expiresOn: string | null; qty: number };
 export type Allocation = { batchId: number; qty: number };
 
@@ -11,6 +14,14 @@ function compareExpiry(a: BatchStock, b: BatchStock): number {
 
 export function isExpired(expiresOn: string | null, today: string): boolean {
 	return expiresOn !== null && expiresOn < today;
+}
+
+// Tanggal terakhir yang sudah perlu diperingatkan (D-86).
+export const expiryWarningUntil = (today: string) => addDays(today, EXPIRY_WARNING_DAYS);
+
+export function isExpiringSoon(expiresOn: string | null, today: string): boolean {
+	if (expiresOn === null || isExpired(expiresOn, today)) return false;
+	return expiresOn <= expiryWarningUntil(today);
 }
 
 // FEFO: kedaluwarsa paling dulu keluar paling dulu. Batch yang sudah kedaluwarsa dilewati (D-48).

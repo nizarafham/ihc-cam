@@ -1,58 +1,20 @@
-import { ROLE } from '#lib/features/account/constants.ts';
 import { OUTCOME_LABEL } from '#lib/features/encounter/constants.ts';
 import { WORK_STATUS_LABEL } from '#lib/features/encounter/fitness.ts';
 import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
 import type { ListQuery, Paging } from '#lib/list-query.ts';
-import {
-	buildReport,
-	rangeFilter,
-	REPORT,
-	textFilter,
-	type Report,
-	type ReportColumn,
-	type ReportFormat,
-	type ReportName
-} from '#lib/report.ts';
-import { auditActor, recordAudit, type RequestContext } from '#lib/server/audit.ts';
+import { buildReport, rangeFilter, textFilter, type ReportColumn } from '#lib/report.ts';
+import type { RequestContext } from '#lib/server/audit.ts';
 import type { Actor } from '#lib/server/authz.ts';
-import { db } from '#lib/server/db/index.ts';
 import { ExternalServiceError, NotFoundError } from '#lib/server/errors.ts';
-import { AUDIT_ACTION, AUDIT_ENTITY } from './constants.ts';
 import { listEmployees, listPicCompanies } from './employee.server.ts';
-import { listPicVisits, picCompanyIds } from './visit.server.ts';
+import { listPicVisits } from './visit.server.ts';
 
 // Laporan daftar untuk PIC (D-81). Isinya sama dengan yang boleh dilihat PIC di layar (D-75).
-
-type DownloadContext = RequestContext & { format: ReportFormat };
-
-// Setiap unduhan dicatat dengan pelaku, waktu, dan dokumennya (FR-PIC-013, AC-IHC-11).
-// Tidak dibatasi sekali per 30 menit seperti catatan lihat: unduhan ulang tetap tercatat.
-async function recordDownload(
-	actor: Actor,
-	context: DownloadContext,
-	{ name, report, companyIds }: { name: ReportName; report: Report; companyIds: string[] }
-) {
-	await recordAudit(db, {
-		...auditActor(actor, context),
-		actorRole: ROLE.PIC,
-		action: AUDIT_ACTION.REPORT_DOWNLOADED,
-		entityType: AUDIT_ENTITY.COMPANY,
-		entityId: companyIds.join(','),
-		companyId: companyIds.length === 1 ? (companyIds[0] ?? null) : null,
-		after: {
-			report: name,
-			format: context.format,
-			filters: report.filters,
-			page: report.pageText,
-			rows: report.rows.length
-		}
-	});
-}
 
 export async function employeeReport(
 	actor: Actor,
 	query: { companyId: string; search: string; paging: Paging },
-	context: DownloadContext
+	context: RequestContext
 ) {
 	const companies = await listPicCompanies(actor);
 	const company = companies.find((row) => row.companyId === query.companyId) ?? companies[0];
@@ -83,7 +45,7 @@ export async function employeeReport(
 			width: 24
 		}
 	];
-	const report = buildReport({
+	return buildReport({
 		title: 'Karyawan',
 		columns,
 		rows: result.employees,
@@ -94,18 +56,12 @@ export async function employeeReport(
 			textFilter('NIK atau nama', query.search)
 		]
 	});
-	await recordDownload(actor, context, {
-		name: REPORT.PIC_EMPLOYEES,
-		report,
-		companyIds: [company.companyId]
-	});
-	return report;
 }
 
 export async function picVisitReport(
 	actor: Actor,
 	query: ListQuery & { search: string },
-	context: DownloadContext
+	context: RequestContext
 ) {
 	const { visits, total } = await listPicVisits(actor, query, context);
 	type Row = (typeof visits)[number];
@@ -126,7 +82,7 @@ export async function picVisitReport(
 			width: 28
 		}
 	];
-	const report = buildReport({
+	return buildReport({
 		title: 'Kunjungan IHC',
 		columns,
 		rows: visits,
@@ -134,10 +90,4 @@ export async function picVisitReport(
 		paging: query.paging,
 		filters: [textFilter('NIK atau nama', query.search), rangeFilter('Tanggal', query.range)]
 	});
-	await recordDownload(actor, context, {
-		name: REPORT.PIC_VISITS,
-		report,
-		companyIds: picCompanyIds(actor)
-	});
-	return report;
 }

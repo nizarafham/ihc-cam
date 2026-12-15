@@ -83,6 +83,33 @@
 		</Form.Control>
 		<Form.FieldErrors />
 	</Form.Field>
+	<Form.Field {form} name="jobTitle">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Jabatan</Form.Label>
+				<Input {...props} bind:value={$formData.jobTitle} />
+			{/snippet}
+		</Form.Control>
+		<Form.FieldErrors />
+	</Form.Field>
+	<Form.Field {form} name="workLocation">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Ruangan kerja</Form.Label>
+				<Input {...props} bind:value={$formData.workLocation} />
+			{/snippet}
+		</Form.Control>
+		<Form.FieldErrors />
+	</Form.Field>
+	<Form.Field {form} name="phone">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Nomor HP</Form.Label>
+				<Input {...props} inputmode="tel" bind:value={$formData.phone} />
+			{/snippet}
+		</Form.Control>
+		<Form.FieldErrors />
+	</Form.Field>
 	<Form.Field {form} name="email">
 		<Form.Control>
 			{#snippet children({ props })}
@@ -97,6 +124,15 @@
 						(value: string) => ($formData.email = value.replace(/\s/g, '').toLowerCase())
 					}
 				/>
+			{/snippet}
+		</Form.Control>
+		<Form.FieldErrors />
+	</Form.Field>
+	<Form.Field {form} name="address" class="sm:col-span-2">
+		<Form.Control>
+			{#snippet children({ props })}
+				<Form.Label>Alamat</Form.Label>
+				<Input {...props} bind:value={$formData.address} />
 			{/snippet}
 		</Form.Control>
 		<Form.FieldErrors />

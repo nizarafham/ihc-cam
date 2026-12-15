@@ -2,7 +2,7 @@ import { PIC_ROLES } from '#lib/features/pic/constants.ts';
 import { listEmployees, listPicCompanies } from '#lib/features/pic/employee.server.ts';
 import { readEmployeeListQuery } from '#lib/features/pic/schema.ts';
 import { requireRole } from '#lib/server/authz.ts';
-import { withHttpErrors } from '#lib/server/errors.ts';
+import { withHttpErrors } from '#lib/server/http-errors.ts';
 import { redirectPastLastPage } from '#lib/server/list-page.ts';
 import type { PageServerLoad } from './$types';
 

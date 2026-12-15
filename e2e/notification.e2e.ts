@@ -105,7 +105,13 @@ test('angka stok menipis menunjuk ke obatnya, dari halaman notifikasi dan halama
 
 	await page.getByRole('link', { name: 'Stok', exact: true }).first().click();
 	await expect(page.getByRole('row').filter({ hasText: code })).toContainText('Menipis');
-	await page.getByRole('list', { name: 'Menunggu tindakan Anda' }).getByRole('link').click();
+	// Halaman Stok juga bisa menampilkan angka stok kedaluwarsa (D-86).
+	await page
+		.getByRole('list', { name: 'Menunggu tindakan Anda' })
+		.getByRole('listitem')
+		.filter({ hasText: 'Stok menipis' })
+		.getByRole('link')
+		.click();
 	await expect(page).toHaveURL(/\/stok\/menipis$/);
 });
 

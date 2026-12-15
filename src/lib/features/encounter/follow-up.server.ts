@@ -4,7 +4,7 @@ import { listWindow, type ListQuery } from '#lib/list-query.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
 import { db } from '#lib/server/db/index.ts';
-import { ConflictError, NotFoundError } from '#lib/server/errors.ts';
+import { ConflictError, NotFoundError, OutOfScopeError } from '#lib/server/errors.ts';
 import {
 	AUDIT_ACTION,
 	AUDIT_ENTITY,
@@ -39,8 +39,13 @@ async function closeFollowUp(
 	const followUp = await repository.lockFollowUp(tx, followUpId);
 	if (!followUp) throw new NotFoundError();
 	const source = await repository.findEncounterById(tx, followUp.encounterId);
-	if (!source || !actor.grants.some((grant) => grantCoversCompany(grant, source.companyId))) {
-		throw new NotFoundError();
+	if (!source) throw new NotFoundError();
+	if (!actor.grants.some((grant) => grantCoversCompany(grant, source.companyId))) {
+		throw new OutOfScopeError(actor, {
+			entityType: AUDIT_ENTITY.FOLLOW_UP,
+			entityId: followUpId,
+			companyId: source.companyId
+		});
 	}
 	if (!FOLLOW_UP_TRANSITIONS[followUp.status as FollowUpStatus].includes(close.to)) {
 		throw new ConflictError('Jadwal kontrol ini sudah ditutup. Muat ulang halaman.');
