@@ -20,19 +20,16 @@ export type CurrentFitness = {
 };
 
 // Status yang berlaku sekarang: yang lebih baru antara keputusan dokter IHC dan ringkasan MCU (D-65).
-// Kedua daftar urut terbaru di depan.
+// Kedua daftar urut terbaru di depan. MCU yang kategorinya belum diisi dilewati.
 export function currentFitness(
-	summaries: readonly Pick<
-		McuSummary,
-		'encounterId' | 'mcuDate' | 'workStatus' | 'workStatusAfterFollowUp'
-	>[],
+	summaries: readonly Pick<McuSummary, 'encounterId' | 'mcuDate' | 'workStatus'>[],
 	changes: readonly { statusAfter: string; decidedAt: Date }[]
 ): CurrentFitness | null {
-	const [mcu] = summaries;
+	const mcu = summaries.find((summary) => summary.workStatus !== null);
 	const [change] = changes;
 	if (change && (!mcu || todayInJakarta(change.decidedAt) >= mcu.mcuDate)) {
 		return { status: change.statusAfter as WorkStatus, mcuEncounterId: null };
 	}
-	if (!mcu) return null;
-	return { status: mcu.workStatusAfterFollowUp ?? mcu.workStatus, mcuEncounterId: mcu.encounterId };
+	if (!mcu?.workStatus) return null;
+	return { status: mcu.workStatus, mcuEncounterId: mcu.encounterId };
 }

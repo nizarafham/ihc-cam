@@ -23,10 +23,10 @@
 	let { data }: PageProps = $props();
 
 	// Id sendiri, supaya form kosong untuk tindakan baru tidak menimpa isian form edit.
-	const editForm = ({ code, name }: (typeof data.procedures)[number]) => ({
+	const editForm = ({ name }: (typeof data.procedures)[number]) => ({
 		...data.form,
 		id: 'ubah',
-		data: { code, name }
+		data: { name }
 	});
 </script>
 
@@ -78,7 +78,7 @@
 								<FormDialog
 									label="Edit"
 									icon={PencilIcon}
-									title="Edit tindakan"
+									title="Edit tindakan {procedure.code}"
 									tone="warning"
 									size="sm"
 								>

@@ -41,6 +41,7 @@ Keputusan stack: D-20. Aturan proyek ada di `CLAUDE.md`.
 | Test e2e | `pnpm test:e2e` |
 | Buat migrasi | `pnpm db:generate` |
 | Jalankan migrasi | `pnpm db:migrate` |
+| Zip untuk Hostinger | `pnpm zip:hostinger` → `local-data/cam-ohis-ihc-hostinger.zip`, termasuk perubahan yang belum di-commit. Variabel di bagian Environment wajib diisi di Hostinger sebelum build. |
  
 Selesai = `pnpm check && pnpm lint && pnpm test:unit` lulus.
 `drizzle-kit push` hanya untuk DB lokal sekali pakai. DB bersama selalu lewat generate + migrate.

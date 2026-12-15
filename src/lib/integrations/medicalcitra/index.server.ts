@@ -8,4 +8,11 @@ export const ringkasanClient = createClientForMode({
 	apiKey: MEDICALCITRA_API_KEY
 });
 
-export type { ActingContext, EmployeeSummary, McuSummary, Page, WithRequestId } from './types.ts';
+export type {
+	ActingContext,
+	EmployeeSummary,
+	McuHistory,
+	McuSummary,
+	Page,
+	WithRequestId
+} from './types.ts';

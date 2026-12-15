@@ -10,6 +10,7 @@
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import FilterMenu from '#lib/components/shared/filter-menu.svelte';
 	import FilterSearch from '#lib/components/shared/filter-search.svelte';
 	import FormDialog from '#lib/components/shared/form-dialog.svelte';
@@ -29,6 +30,7 @@
 	import { itemSchema } from '#lib/features/catalog/schema.ts';
 	import { formatDateTime, formatRupiah } from '#lib/format.ts';
 	import { DEFAULT_SORT, LIST_PARAM, listParam, SORT_BY, type Sort } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { numberRows, rowNumber } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -186,7 +188,12 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Stok minimum per lokasi</Card.Title>
-			<Card.Action>
+			<Card.Action class="flex gap-2">
+				<ExportButtons
+					report={REPORT.ITEM_MINIMUMS}
+					total={data.minimums.total}
+					ownerId={data.item.id}
+				/>
 				<FilterMenu
 					fields={[minimumSearch]}
 					prefix={ITEM_DETAIL_LIST.MINIMUM}
@@ -263,7 +270,12 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Harga per perusahaan</Card.Title>
-			<Card.Action>
+			<Card.Action class="flex gap-2">
+				<ExportButtons
+					report={REPORT.ITEM_PRICES}
+					total={data.prices.total}
+					ownerId={data.item.id}
+				/>
 				<FilterMenu
 					fields={[priceSearch]}
 					prefix={ITEM_DETAIL_LIST.PRICE}

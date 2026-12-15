@@ -26,7 +26,7 @@ import {
 } from '#lib/features/catalog/service.server.ts';
 import { stockMinimumSchema } from '#lib/features/inventory/schema.ts';
 import { listItemMinimumPage, setStockMinimum } from '#lib/features/inventory/service.server.ts';
-import { readListQuery, readSearch } from '#lib/list-query.ts';
+import { readSearchListQuery } from '#lib/list-query.ts';
 import { requireRole } from '#lib/server/authz.ts';
 import { withHttpErrors } from '#lib/server/errors.ts';
 import { formFailure, noticeFailure } from '#lib/server/form-failure.ts';
@@ -34,19 +34,12 @@ import { redirectPastLastPage } from '#lib/server/list-page.ts';
 import { idParam } from '#lib/server/params.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-// Dua daftar di satu halaman, jadi parameter URL tiap daftar diberi awalan.
-function listQueryOf(url: URL, prefix: string) {
-	return {
-		search: readSearch(url.searchParams, prefix),
-		...readListQuery(url.searchParams, prefix)
-	};
-}
-
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const actor = requireRole(locals, CATALOG_MANAGER_ROLES);
 	const itemId = idParam(params.id);
-	const minimumQuery = listQueryOf(url, ITEM_DETAIL_LIST.MINIMUM);
-	const priceQuery = listQueryOf(url, ITEM_DETAIL_LIST.PRICE);
+	// Dua daftar di satu halaman, jadi parameter URL tiap daftar diberi awalan.
+	const minimumQuery = readSearchListQuery(url.searchParams, ITEM_DETAIL_LIST.MINIMUM);
+	const priceQuery = readSearchListQuery(url.searchParams, ITEM_DETAIL_LIST.PRICE);
 	const [detail, units, minimums, prices] = await Promise.all([
 		withHttpErrors(() => getItem(itemId)),
 		listUnits({ activeOnly: true }),

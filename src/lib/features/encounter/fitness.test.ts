@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { currentFitness, WORK_STATUS } from './fitness.ts';
 
 const MCU = {
-	encounterId: 'ENC-1',
+	encounterId: '4936-2026-03-12',
 	mcuDate: '2026-03-12',
-	workStatus: WORK_STATUS.TEMPORARY_UNFIT,
-	workStatusAfterFollowUp: null
+	workStatus: WORK_STATUS.TEMPORARY_UNFIT
 };
 
 describe('currentFitness (D-65)', () => {
@@ -13,13 +12,13 @@ describe('currentFitness (D-65)', () => {
 		expect(currentFitness([], [])).toBeNull();
 	});
 
-	it('memakai status setelah follow-up dari MCU jika ada', () => {
-		const followedUp = { ...MCU, workStatusAfterFollowUp: WORK_STATUS.FIT };
-		expect(currentFitness([MCU], [])?.status).toBe(WORK_STATUS.TEMPORARY_UNFIT);
-		expect(currentFitness([followedUp], [])).toEqual({
-			status: WORK_STATUS.FIT,
-			mcuEncounterId: 'ENC-1'
+	it('melewati MCU terbaru yang kategorinya belum diisi (D-82)', () => {
+		const pending = { encounterId: '4936-2026-11-20', mcuDate: '2026-11-20', workStatus: null };
+		expect(currentFitness([pending, MCU], [])).toEqual({
+			status: WORK_STATUS.TEMPORARY_UNFIT,
+			mcuEncounterId: '4936-2026-03-12'
 		});
+		expect(currentFitness([pending], [])).toBeNull();
 	});
 
 	it('memakai yang lebih baru antara keputusan IHC dan MCU', () => {
@@ -30,6 +29,6 @@ describe('currentFitness (D-65)', () => {
 			status: WORK_STATUS.FIT,
 			mcuEncounterId: null
 		});
-		expect(currentFitness([MCU], decided('2026-01-01'))?.mcuEncounterId).toBe('ENC-1');
+		expect(currentFitness([MCU], decided('2026-01-01'))?.mcuEncounterId).toBe('4936-2026-03-12');
 	});
 });

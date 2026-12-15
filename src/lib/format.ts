@@ -1,9 +1,16 @@
+import { todayInJakarta } from './dates.ts';
+
 const LOCALE = 'id-ID';
 const TIME_ZONE = 'Asia/Jakarta';
 
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
 	timeZone: TIME_ZONE,
 	dateStyle: 'medium',
+	timeStyle: 'short'
+});
+
+const timeFormat = new Intl.DateTimeFormat(LOCALE, {
+	timeZone: TIME_ZONE,
 	timeStyle: 'short'
 });
 
@@ -25,6 +32,13 @@ const rupiahFormat = new Intl.NumberFormat(LOCALE, {
 // Waktu disimpan UTC; konversi ke Asia/Jakarta hanya saat ditampilkan.
 export function formatDateTime(value: Date): string {
 	return dateTimeFormat.format(value);
+}
+
+// Jam mulai sampai jam selesai. Tanggal selesai hanya ditulis jika beda hari di Jakarta.
+export function formatTimeRange(start: Date, end: Date | null): string {
+	if (!end) return formatDateTime(start);
+	const sameDay = todayInJakarta(start) === todayInJakarta(end);
+	return `${formatDateTime(start)} – ${sameDay ? timeFormat.format(end) : formatDateTime(end)}`;
 }
 
 // Lama dalam jam dan menit, dibulatkan ke bawah: 75 menit → "1 jam 15 mnt".

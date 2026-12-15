@@ -23,9 +23,20 @@ export const REPORT = {
 	STOCK_RETURNS: 'retur-stok',
 	USERS: 'pengguna',
 	CLINICS: 'ihc',
-	AUDIT_LOG: 'audit-log'
+	AUDIT_LOG: 'audit-log',
+	// Tabel di halaman detail; id pemiliknya dibawa lewat REPORT_OWNER_PARAM.
+	ITEM_MINIMUMS: 'stok-minimum-obat',
+	ITEM_PRICES: 'harga-obat',
+	PROCEDURE_PRICES: 'harga-tindakan',
+	PATIENT_VISITS: 'kunjungan-pasien'
 } as const;
 export type ReportName = (typeof REPORT)[keyof typeof REPORT];
+
+// Id item, tindakan, atau pasien pemilik tabel di halaman detail.
+export const REPORT_OWNER_PARAM = 'id';
+
+export const REPORT_FORMAT = { EXCEL: 'excel', PDF: 'pdf' } as const;
+export type ReportFormat = (typeof REPORT_FORMAT)[keyof typeof REPORT_FORMAT];
 
 // Angka tetap angka supaya bisa dihitung di Excel. Waktu ditulis sebagai teks Jakarta seperti di
 // layar, karena sel tanggal Excel tidak menyimpan zona waktu.

@@ -70,10 +70,20 @@ export async function listReturns(
 		companyId,
 		range
 	};
-	const [returns, total] = await Promise.all([
+	const [rows, total] = await Promise.all([
 		repository.listReturns(db, { ...filter, ...listWindow(paging) }),
 		repository.countReturns(db, filter)
 	]);
+	const quantities = await repository.sumReturnQuantities(
+		db,
+		rows.map((row) => row.id)
+	);
+	const returns = rows.map((row) => ({
+		...row,
+		quantities: quantities
+			.filter((quantity) => quantity.returnId === row.id)
+			.map(({ unitName, qty }) => ({ unitName, qty }))
+	}));
 	return { returns, total };
 }
 

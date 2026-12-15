@@ -11,7 +11,7 @@ describe('createClientForMode', () => {
 			{ search: 'BUDI' }
 		);
 
-		expect(data.items[0]?.patientId).toBe('PAT-000101');
+		expect(data.items[0]?.registrationId).toBe('4936');
 	});
 
 	it('mode live tanpa URL atau kunci gagal saat dibuat', () => {

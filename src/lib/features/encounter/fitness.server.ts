@@ -25,7 +25,7 @@ export async function changeFitness(
 	const subject = await requireEncounter(db, actor, encounterId);
 	requirePermission(subject, 'canExamine');
 	// Panggilan HTTP di luar transaksi, supaya kunci tidak ditahan selama menunggu medicalcitra.
-	const summaries = await listMcuSummaries(actor, subject);
+	const { summaries } = await listMcuSummaries(actor, subject);
 
 	await db.transaction(async (tx) => {
 		const encounter = await lockEncounter(tx, actor, encounterId);

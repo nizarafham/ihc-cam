@@ -16,8 +16,10 @@ export const procedures = mysqlTable(
 	'procedures',
 	{
 		id: primaryId(),
+		// Dibuat otomatis dari id saat tindakan ditambahkan lewat aplikasi.
 		code: varchar({ length: 32 }).notNull().unique(),
-		name: varchar({ length: 255 }).notNull(),
+		// Unik tanpa membedakan huruf besar-kecil (collation utf8mb4_0900_ai_ci).
+		name: varchar({ length: 255 }).notNull().unique(),
 		isActive: boolean().notNull().default(true),
 		// NULL untuk baris dari seed (D-77).
 		createdBy: userId().references(() => user.id),

@@ -37,11 +37,11 @@ export const actions: Actions = {
 		if (!form.valid) return fail(400, { form });
 
 		try {
-			await createProcedure(actor, form.data, { requestId: locals.requestId });
+			const { code } = await createProcedure(actor, form.data, { requestId: locals.requestId });
+			return message(form, `Tindakan ${form.data.name} ditambahkan dengan kode ${code}.`);
 		} catch (cause) {
 			return formFailure(form, cause);
 		}
-		return message(form, `Tindakan ${form.data.name} ditambahkan.`);
 	},
 
 	ubah: async ({ request, locals }) => {

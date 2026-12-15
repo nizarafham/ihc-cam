@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLE, type Role } from '#lib/features/account/constants.ts';
 import { buildGrants } from '#lib/features/account/grants.ts';
@@ -8,14 +8,19 @@ import { postLedger } from '#lib/features/inventory/ledger.server.ts';
 import { requireWarehouseId } from '#lib/features/inventory/location.server.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import type { Tx } from '#lib/server/db/create-db.ts';
-import { inventoryLedger, stockReturns } from '#lib/server/db/schema/index.ts';
+import {
+	inventoryLedger,
+	stockReturnLines,
+	stockReturns,
+	units
+} from '#lib/server/db/schema/index.ts';
 import {
 	insertTestClinic,
 	insertTestItem,
 	insertTestUser,
 	TEST_LIST
 } from '#lib/server/db/test/fixtures.ts';
-import { withRollback } from '#lib/server/db/test/test-db.ts';
+import { countQueries, withRollback } from '#lib/server/db/test/test-db.ts';
 import { ConflictError, NotFoundError, ValidationError } from '#lib/server/errors.ts';
 import { canTransition, STOCK_RETURN_STATUS } from './constants.ts';
 import {
@@ -45,7 +50,7 @@ async function setup(tx: Tx, companyId: string) {
 		actorWith(tx, ROLE.CLINIC_STAFF, companyId)
 	]);
 	const clinic = await insertTestClinic(tx, companyId);
-	const { itemId } = await insertTestItem(tx, { requiresBatch: true });
+	const { itemId, baseUnitId } = await insertTestItem(tx, { requiresBatch: true });
 	const batchId = await resolveBatch(tx, {
 		item: { id: itemId, requiresBatch: true },
 		batchNumber: 'R-01',
@@ -64,7 +69,7 @@ async function setup(tx: Tx, companyId: string) {
 			actorUserId: pharmacist.userId
 		}
 	]);
-	return { pharmacist, nurse, clinic, itemId, batchId };
+	return { pharmacist, nurse, clinic, itemId, baseUnitId, batchId };
 }
 
 async function ledgerSum(tx: Tx, returnId: number, locationId: number) {
@@ -212,6 +217,72 @@ describe('listReturns', () => {
 			expect(await numbersOf({ search: prefix })).toHaveLength(3);
 			expect(await numbersOf({ search: prefix, companyId: 'TEST-RT-F1' })).toEqual([`${prefix}-1`]);
 			expect(await numbersOf({ search: `${prefix}-3` })).toEqual([`${prefix}-3`]);
+		});
+	});
+
+	async function insertReturn(tx: Tx, s: Awaited<ReturnType<typeof setup>>, prefix: string) {
+		const [row] = await tx
+			.insert(stockReturns)
+			.values({
+				number: `${prefix}-${crypto.randomUUID().slice(0, 8)}`,
+				locationId: s.clinic.locationId,
+				status: STOCK_RETURN_STATUS.SENT,
+				reason: 'test',
+				sentBy: s.pharmacist.userId
+			})
+			.$returningId();
+		if (!row) throw new Error('Retur test tidak tersimpan');
+		return row.id;
+	}
+
+	it('menjumlah barang yang dikirim per satuan dasar: 5 + 3 tablet dan 4 kasa', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx, 'TEST-RT-QTY');
+			const gauze = await insertTestItem(tx, { requiresBatch: true });
+			const gauzeBatchId = await resolveBatch(tx, {
+				item: { id: gauze.itemId, requiresBatch: true },
+				batchNumber: 'K-01',
+				expiresOn: '2030-01-31'
+			});
+			const prefix = `RT-${crypto.randomUUID().slice(0, 8)}`;
+			const returnId = await insertReturn(tx, s, prefix);
+			await tx.insert(stockReturnLines).values([
+				{ returnId, itemId: s.itemId, batchId: s.batchId, qtySentBase: 5 },
+				{ returnId, itemId: s.itemId, batchId: s.batchId, qtySentBase: 3 },
+				{ returnId, itemId: gauze.itemId, batchId: gauzeBatchId, qtySentBase: 4 }
+			]);
+
+			const unitRows = await tx
+				.select({ id: units.id, name: units.name })
+				.from(units)
+				.where(inArray(units.id, [s.baseUnitId, gauze.baseUnitId]));
+			const nameOf = (unitId: number) => unitRows.find((unit) => unit.id === unitId)?.name;
+			const { returns } = await listReturns(s.pharmacist, { ...ALL_RETURNS, search: prefix });
+			const quantities = returns[0]?.quantities ?? [];
+			expect([...quantities].sort((a, b) => b.qty - a.qty)).toEqual([
+				{ unitName: nameOf(s.baseUnitId), qty: 8 },
+				{ unitName: nameOf(gauze.baseUnitId), qty: 4 }
+			]);
+		});
+	});
+
+	it('memakai jumlah query yang sama untuk 1 dan 50 retur', async () => {
+		await withRollback(async (tx) => {
+			const s = await setup(tx, 'TEST-RT-QRY');
+			const prefix = `RT-${crypto.randomUUID().slice(0, 8)}`;
+			const insert = async () => {
+				const returnId = await insertReturn(tx, s, prefix);
+				await tx
+					.insert(stockReturnLines)
+					.values({ returnId, itemId: s.itemId, batchId: s.batchId, qtySentBase: 1 });
+			};
+			const list = () => listReturns(s.pharmacist, { ...ALL_RETURNS, search: prefix });
+			await insert();
+			const single = await countQueries(list);
+			await Promise.all(Array.from({ length: 49 }, insert));
+			const many = await countQueries(list);
+
+			expect(many).toBe(single);
 		});
 	});
 });

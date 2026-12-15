@@ -6,6 +6,7 @@
 	import { actionForm } from '#lib/components/shared/action-form.ts';
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import EmptyState from '#lib/components/shared/empty-state.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
@@ -14,6 +15,7 @@
 	import { CLINICAL_ROLES, SEX_LABEL, type Sex } from '#lib/features/patient/constants.ts';
 	import { patientSchema } from '#lib/features/patient/schema.ts';
 	import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
+	import { REPORT } from '#lib/report.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -105,7 +107,16 @@
 	{/if}
 
 	<div class="space-y-4">
-		<h2 class="text-lg font-semibold">Kunjungan</h2>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<h2 class="text-lg font-semibold">Kunjungan</h2>
+			<div class="flex gap-2">
+				<ExportButtons
+					report={REPORT.PATIENT_VISITS}
+					total={data.history.total}
+					ownerId={patient.id}
+				/>
+			</div>
+		</div>
 		{#if data.history.total === 0}
 			<EmptyState title="Belum ada kunjungan" />
 		{:else}

@@ -141,10 +141,10 @@
 	}
 }
 
-/* Isi halaman di layar lebar tampil seperti zoom 75%, sidebar tetap ukuran penuh.
+/* Isi halaman di layar, termasuk HP, tampil seperti zoom 75%; sidebar tetap ukuran penuh.
    Utilitas Tailwind membaca variabel ukuran ini saat dipakai, misalnya calc(var(--spacing) * 4),
    jadi cukup diatur di sini. Nilai dasarnya sama dengan bawaan Tailwind. Pop-up ikut mengecil
-   karena ditempel di body. Di HP dan di cetakan tetap ukuran penuh. */
+   karena ditempel di body. Di cetakan tetap ukuran penuh. */
 @layer base {
 	body,
 	[data-slot='sidebar'] {
@@ -169,7 +169,7 @@
 		--container-7xl: calc(80rem * var(--content-scale));
 		font-size: var(--text-base);
 	}
-	@media screen and (min-width: 48rem) {
+	@media screen {
 		body {
 			--content-scale: 0.75;
 		}

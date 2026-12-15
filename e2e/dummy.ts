@@ -44,8 +44,9 @@ export function dummyPatient(): Patient {
 	};
 }
 
+// Nama tindakan harus unik, jadi diberi angka; kodenya dibuat aplikasi.
 export function dummyProcedure() {
-	return { code: `TND-${uniqueDigits(6)}`, name: pick(PROCEDURE_NAMES) };
+	return { name: `${pick(PROCEDURE_NAMES)} ${uniqueDigits(6)}` };
 }
 
 export function dummyPhone(): string {

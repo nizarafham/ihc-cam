@@ -2,15 +2,15 @@
 	import type { SuperValidated } from 'sveltekit-superforms';
 	import FormDialog from '#lib/components/shared/form-dialog.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
-	import type { McuSummary } from '#lib/integrations/medicalcitra/types.ts';
+	import { formatCalendarDate, formatDateTime, formatNumber } from '#lib/format.ts';
+	import type { McuHistory } from '#lib/integrations/medicalcitra/types.ts';
 	import { currentFitness } from '../fitness.ts';
 	import type { FitnessInput } from '../schema.ts';
 	import FitnessForm from './fitness-form.svelte';
 	import WorkStatusBadge from './work-status-badge.svelte';
 
 	type Props = {
-		summaries: Promise<McuSummary[]>;
+		history: Promise<McuHistory>;
 		changes: {
 			id: number;
 			encounterNumber: string;
@@ -24,18 +24,18 @@
 		form: SuperValidated<FitnessInput> | null;
 	};
 
-	let { summaries, changes, form }: Props = $props();
+	let { history, changes, form }: Props = $props();
 
 	// Hasil lama tetap tampil sampai yang baru datang, supaya panel tidak berkedip setiap ada aksi.
-	let loaded = $state.raw<McuSummary[] | null>(null);
+	let loaded = $state.raw<McuHistory | null>(null);
 	$effect(() => {
-		const pending = summaries;
+		const pending = history;
 		void pending.then((result) => {
-			if (pending === summaries) loaded = result;
+			if (pending === history) loaded = result;
 		});
 	});
 
-	const current = $derived(loaded ? currentFitness(loaded, changes) : null);
+	const current = $derived(loaded ? currentFitness(loaded.summaries, changes) : null);
 </script>
 
 <div class="space-y-4 text-sm">
@@ -70,16 +70,28 @@
 			</p>
 		{/if}
 
-		{#each loaded as summary (summary.encounterId)}
+		{#if loaded.bmi}
+			<p>
+				<span class="text-muted-foreground">BMI:</span>
+				{formatNumber(loaded.bmi.score)} ({loaded.bmi.category})
+			</p>
+		{/if}
+
+		{#each loaded.summaries as summary (summary.encounterId)}
 			<div class="space-y-1 border-t pt-3">
 				<p class="font-medium">MCU {formatCalendarDate(summary.mcuDate)}</p>
-				<p class="text-xs text-muted-foreground">{summary.companyAtMcu.name}</p>
-				<WorkStatusBadge status={summary.workStatus} />
-				{#if summary.workStatusAfterFollowUp}
-					<p>Setelah tindak lanjut: <WorkStatusBadge status={summary.workStatusAfterFollowUp} /></p>
+				{#if summary.doctorName}
+					<p class="text-xs text-muted-foreground">{summary.doctorName}</p>
 				{/if}
-				<p><span class="text-muted-foreground">Kesimpulan:</span> {summary.conclusion}</p>
-				<p><span class="text-muted-foreground">Saran:</span> {summary.recommendation}</p>
+				<WorkStatusBadge status={summary.workStatus} />
+				{#if summary.recommendations.length > 0}
+					<p class="text-muted-foreground">Anjuran:</p>
+					<ul class="list-inside list-disc">
+						{#each summary.recommendations as recommendation, index (index)}
+							<li>{recommendation}</li>
+						{/each}
+					</ul>
+				{/if}
 			</div>
 		{:else}
 			<p class="text-muted-foreground">Ringkasan MCU belum tersedia.</p>

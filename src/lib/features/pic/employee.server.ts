@@ -28,7 +28,7 @@ function actingFor(actor: Actor, companyId: string): ActingContext {
 
 function identity(employee: EmployeeSummary) {
 	return {
-		patientId: employee.patientId,
+		registrationId: employee.registrationId,
 		name: employee.name,
 		employeeNumber: employee.companyEmployeeNumber,
 		department: employee.department
@@ -71,13 +71,14 @@ export async function listEmployees(
 }
 
 // NIK dipakai untuk mencari identitas karyawan, karena riwayat MCU tidak memuat nama.
+// BMI tidak diteruskan: hanya untuk Dokter/Perawat IHC (D-82).
 export async function getEmployeeMcu(
 	actor: Actor,
 	{
 		companyId,
-		patientId,
+		registrationId,
 		employeeNumber
-	}: { companyId: string; patientId: string; employeeNumber: string },
+	}: { companyId: string; registrationId: string; employeeNumber: string },
 	context: RequestContext
 ) {
 	const acting = actingFor(actor, companyId);
@@ -86,20 +87,17 @@ export async function getEmployeeMcu(
 			search: employeeNumber,
 			perPage: EMPLOYEE_SEARCH_LIMIT
 		}),
-		ringkasanClient.getMcuHistory(acting, patientId)
+		ringkasanClient.getMcuHistory(acting, registrationId)
 	]);
-	const employee = employees.items.find((item) => item.patientId === patientId);
+	const employee = employees.items.find((item) => item.registrationId === registrationId);
 	if (!employee) throw new NotFoundError();
 	await recordViewOnce({
 		...auditActor(actor, { ...context, requestId }),
 		actorRole: ROLE.PIC,
 		action: AUDIT_ACTION.EMPLOYEE_MCU_VIEWED,
 		entityType: AUDIT_ENTITY.MCU_EMPLOYEE,
-		entityId: patientId,
+		entityId: registrationId,
 		companyId
 	});
-	return {
-		employee: identity(employee),
-		summaries: history.toSorted((a, b) => b.mcuDate.localeCompare(a.mcuDate))
-	};
+	return { employee: identity(employee), summaries: history.summaries };
 }

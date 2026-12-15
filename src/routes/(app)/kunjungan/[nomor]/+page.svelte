@@ -243,7 +243,7 @@
 					<Card.Header><Card.Title>Ringkasan MCU</Card.Title></Card.Header>
 					<Card.Content>
 						<McuPanel
-							summaries={data.mcuSummaries}
+							history={data.mcuHistory}
 							changes={data.fitnessChanges}
 							form={forms.fitness}
 						/>

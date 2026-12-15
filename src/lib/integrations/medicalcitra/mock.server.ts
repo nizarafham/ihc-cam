@@ -1,168 +1,169 @@
-// Server palsu API ringkasan medicalcitra (D-08). Hanya data dummy.
+// Server palsu API ringkasan medicalcitra (D-08, D-82). Hanya data dummy.
 // Aturan akses meniru kontrak bagian 4 supaya perilaku IHC sama saat diganti ke API asli.
 import {
-	API_PREFIX,
 	CONTRACT_ROLE,
 	ERROR_CODE,
 	HEADER,
 	MAX_PER_PAGE,
+	MCU_CATEGORY,
+	PATH,
+	RESUME_TYPE,
 	type ContractRole,
 	type EmployeeContract,
 	type EmployeeListContract,
 	type ErrorContract,
-	type McuHistoryContract,
-	type McuSummaryContract
+	type McuCategory,
+	type McuResumeContract,
+	type ResumeItemContract
 } from './contract.ts';
 
 export const MOCK_BASE_URL = 'http://medicalcitra.mock';
 export const MOCK_API_KEY = 'mock-api-key';
 
 // Pasien yang riwayatnya memicu 500, untuk menguji penanganan gangguan.
-export const MOCK_PATIENT_SERVER_ERROR = 'PAT-ERR-500';
+export const MOCK_REGISTRATION_SERVER_ERROR = '9500';
 
-type MockEncounter = McuSummaryContract & { released: boolean };
+// Perusahaan tempat MCU dan status rilis hanya dipakai mock untuk menyaring; tidak dikirim (BR-013, D-82).
+type MockMcu = {
+	date: string;
+	companyId: string;
+	category: McuCategory | null;
+	doctorName: string | null;
+	recommendations: string[];
+	released: boolean;
+};
 
 type MockPatient = Omit<EmployeeContract, 'mcu_terakhir'> & {
 	activeCompanyId: string;
-	encounters: MockEncounter[];
+	bmi: { score: number; category: string } | null;
+	mcus: MockMcu[];
 };
 
-const PT_SATU = { company_id: 'CMP-001', nama: 'PT CONTOH SATU' };
-const PT_DUA = { company_id: 'CMP-002', nama: 'PT CONTOH DUA' };
+// Field di luar kontrak yang tetap dikirim medicalcitra; IHC tidak membacanya.
+type MockResumeBody = McuResumeContract & {
+	data: {
+		no_mcu: string;
+		patient: {
+			nik: string;
+			gender: 'PRIA' | 'WANITA';
+			birth_date: string | null;
+			age_detail: string;
+			department: string | null;
+		};
+	};
+};
+
+const PT_SATU = 'CMP-001';
+const PT_DUA = 'CMP-002';
+const DOCTOR_SATU = 'dr. Contoh Satu';
+const DOCTOR_DUA = 'dr. Contoh Dua';
 
 const PATIENTS: MockPatient[] = [
 	{
-		patient_id: 'PAT-000101',
+		registration_id: 4936,
 		nama: 'BUDI SANTOSO',
 		nik_perusahaan: 'EMP-0012',
 		tanggal_lahir: '1990-05-12',
 		jenis_kelamin: 'L',
 		bagian: 'Produksi',
-		activeCompanyId: PT_SATU.company_id,
-		encounters: [
-			encounter(
-				'ENC-2025-0101',
-				'2025-03-10',
-				PT_SATU,
-				'FIT',
-				'Dalam batas normal',
-				'Pertahankan pola hidup sehat'
-			),
-			encounter(
-				'ENC-2026-0456',
-				'2026-03-12',
-				PT_SATU,
-				'FIT_WITH_RECOMMENDATION',
-				'Kolesterol sedikit tinggi',
-				'Kontrol diet, cek ulang 3 bulan'
-			)
+		activeCompanyId: PT_SATU,
+		bmi: { score: 23.88, category: 'Overweight' },
+		mcus: [
+			mcu('2025-03-10', PT_SATU, MCU_CATEGORY.FIT, DOCTOR_SATU, ['Pertahankan pola hidup sehat']),
+			mcu('2026-03-12', PT_SATU, MCU_CATEGORY.FIT_WITH_NOTE, DOCTOR_SATU, [
+				'Diet rendah karbohidrat dan lemak',
+				'Olah raga teratur, Makan teratur'
+			])
 		]
 	},
 	{
 		// Pasien tanpa MCU: mcu_terakhir null.
-		patient_id: 'PAT-000102',
+		registration_id: 4937,
 		nama: 'SITI RAHAYU',
 		nik_perusahaan: 'EMP-0013',
 		tanggal_lahir: '1995-11-02',
 		jenis_kelamin: 'P',
 		bagian: 'Gudang',
-		activeCompanyId: PT_SATU.company_id,
-		encounters: []
+		activeCompanyId: PT_SATU,
+		bmi: null,
+		mcus: []
 	},
 	{
 		// Pindah PT: MCU 2025 di PT DUA, MCU 2026 di PT SATU (KT-02, KT-08).
-		patient_id: 'PAT-000103',
+		registration_id: 4938,
 		nama: 'AHMAD FAUZI',
 		nik_perusahaan: 'A1',
 		tanggal_lahir: '1988-01-20',
 		jenis_kelamin: 'L',
 		bagian: 'Maintenance',
-		activeCompanyId: PT_SATU.company_id,
-		encounters: [
-			encounter(
-				'ENC-2025-0777',
-				'2025-06-01',
-				PT_DUA,
-				'TEMPORARY_UNFIT',
-				'Hipertensi tidak terkontrol',
-				'Rujuk ke dokter penyakit dalam'
-			),
-			encounter(
-				'ENC-2026-0500',
-				'2026-04-02',
-				PT_SATU,
-				'FIT',
-				'Tekanan darah terkontrol',
-				'Lanjutkan obat rutin'
-			)
+		activeCompanyId: PT_SATU,
+		bmi: { score: 27.4, category: 'Obese I' },
+		mcus: [
+			mcu('2025-06-01', PT_DUA, MCU_CATEGORY.UNFIT, DOCTOR_DUA, ['Rujuk ke dokter penyakit dalam']),
+			mcu('2026-04-02', PT_SATU, MCU_CATEGORY.FIT, DOCTOR_SATU, [
+				'Lanjutkan obat darah tinggi rutin'
+			])
 		]
 	},
 	{
-		// Nama dengan singkatan dan NIK perusahaan pendek.
-		patient_id: 'PAT-000104',
+		// Nama dengan singkatan dan NIK perusahaan pendek. MCU terbaru belum diberi kategori.
+		registration_id: 4939,
 		nama: 'MOH. LUTHFI',
 		nik_perusahaan: '7',
 		tanggal_lahir: '1992-08-17',
 		jenis_kelamin: 'L',
 		bagian: 'Produksi',
-		activeCompanyId: PT_SATU.company_id,
-		encounters: [
-			{
-				...encounter(
-					'ENC-2026-0601',
-					'2026-02-20',
-					PT_SATU,
-					'TEMPORARY_UNFIT',
-					'Anemia ringan',
-					'Terapi zat besi, evaluasi ulang'
-				),
-				status_kerja_setelah_follow_up: 'FIT'
-			}
+		activeCompanyId: PT_SATU,
+		bmi: { score: 19.2, category: 'Normal' },
+		mcus: [
+			mcu('2026-02-20', PT_SATU, MCU_CATEGORY.UNFIT, DOCTOR_SATU, [
+				'Terapi zat besi, evaluasi ulang'
+			]),
+			mcu('2026-11-20', PT_SATU, null, null, ['Cek Hb ulang'])
 		]
 	},
 	{
 		// Hanya di PT DUA: untuk PIC PT SATU harus 404 seperti pasien yang tidak ada (KT-03).
-		patient_id: 'PAT-000105',
+		registration_id: 4940,
 		nama: 'DEWI LESTARI',
 		nik_perusahaan: 'EMP-2001',
 		tanggal_lahir: '1993-04-09',
 		jenis_kelamin: 'P',
 		bagian: 'Administrasi',
-		activeCompanyId: PT_DUA.company_id,
-		encounters: [
-			encounter('ENC-2026-0900', '2026-05-15', PT_DUA, 'FIT', 'Dalam batas normal', 'Tidak ada')
-		]
+		activeCompanyId: PT_DUA,
+		bmi: { score: 21.5, category: 'Normal' },
+		mcus: [mcu('2026-05-15', PT_DUA, MCU_CATEGORY.FIT, DOCTOR_DUA, [])]
 	},
 	{
-		// Encounter 2026 belum dirilis tidak boleh dikembalikan (KT-04, BR-013).
-		patient_id: 'PAT-000106',
+		// MCU 2026 belum dirilis tidak boleh dikembalikan (KT-04, BR-013).
+		registration_id: 4941,
 		nama: 'RINA WULANDARI',
 		nik_perusahaan: 'EMP-0099',
 		tanggal_lahir: '1998-12-30',
 		jenis_kelamin: 'P',
 		bagian: 'Quality Control',
-		activeCompanyId: PT_SATU.company_id,
-		encounters: [
-			encounter('ENC-2024-0300', '2024-03-05', PT_SATU, 'FIT', 'Dalam batas normal', 'Tidak ada'),
-			{
-				...encounter('ENC-2026-0950', '2026-06-01', PT_SATU, 'FIT', 'Belum final', 'Belum final'),
-				released: false
-			}
+		activeCompanyId: PT_SATU,
+		bmi: { score: 20.1, category: 'Normal' },
+		mcus: [
+			mcu('2024-03-05', PT_SATU, MCU_CATEGORY.FIT, DOCTOR_SATU, []),
+			{ ...mcu('2026-06-01', PT_SATU, MCU_CATEGORY.FIT, DOCTOR_SATU, []), released: false }
 		]
 	},
 	{
-		patient_id: MOCK_PATIENT_SERVER_ERROR,
+		registration_id: Number(MOCK_REGISTRATION_SERVER_ERROR),
 		nama: 'HENDRA GUNAWAN',
 		nik_perusahaan: 'EMP-0500',
 		tanggal_lahir: '1985-07-07',
 		jenis_kelamin: 'L',
 		bagian: 'Produksi',
-		activeCompanyId: PT_SATU.company_id,
-		encounters: []
+		activeCompanyId: PT_SATU,
+		bmi: null,
+		mcus: []
 	}
 ];
 
 const CONTRACT_ROLES: readonly string[] = Object.values(CONTRACT_ROLE);
+const MAX_YEARS = 10;
 
 type Acting = { userId: string; role: ContractRole; companyId: string };
 
@@ -170,6 +171,9 @@ type Acting = { userId: string; role: ContractRole; companyId: string };
 export function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 	return Promise.resolve(route(new Request(input, init)));
 }
+
+const EMPLOYEES_PATTERN = pathPattern(PATH.employees('{id}'));
+const RESUME_PATTERN = pathPattern(PATH.mcuResume('{id}'));
 
 function route(request: Request): Response {
 	const url = new URL(request.url);
@@ -179,14 +183,16 @@ function route(request: Request): Response {
 	}
 	const acting = readActing(request.headers);
 	if (!acting) return errorResponse(403, ERROR_CODE.FORBIDDEN, 'Header peminta tidak lengkap');
-	if (request.method !== 'GET' || !url.pathname.startsWith(API_PREFIX)) return notFound();
+	if (request.method !== 'GET') return notFound();
 
-	const path = url.pathname.slice(API_PREFIX.length);
-	const listMatch = path.match(/^\/perusahaan\/([^/]+)\/pasien$/);
-	if (listMatch?.[1])
+	const listMatch = EMPLOYEES_PATTERN.exec(url.pathname);
+	if (listMatch?.[1]) {
 		return listEmployees(acting, decodeURIComponent(listMatch[1]), url.searchParams);
-	const historyMatch = path.match(/^\/pasien\/([^/]+)\/ringkasan-mcu$/);
-	if (historyMatch?.[1]) return mcuHistory(acting, decodeURIComponent(historyMatch[1]));
+	}
+	const resumeMatch = RESUME_PATTERN.exec(url.pathname);
+	if (resumeMatch?.[1]) {
+		return mcuResume(acting, decodeURIComponent(resumeMatch[1]), url.searchParams);
+	}
 	return notFound();
 }
 
@@ -210,17 +216,18 @@ function listEmployees(acting: Acting, companyId: string, params: URLSearchParam
 
 	const body: EmployeeListContract = {
 		company_id: companyId,
-		data: matches.slice((page - 1) * perPage, page * perPage).map((patient) => ({
-			patient_id: patient.patient_id,
-			nama: patient.nama,
-			nik_perusahaan: patient.nik_perusahaan,
-			tanggal_lahir: patient.tanggal_lahir,
-			jenis_kelamin: patient.jenis_kelamin,
-			bagian: patient.bagian,
-			mcu_terakhir: latest(
-				releasedEncounters(patient).filter((item) => isAtCompany(item, companyId))
-			)
-		})),
+		data: matches.slice((page - 1) * perPage, page * perPage).map((patient) => {
+			const [latest] = visibleMcus(patient, (item) => item.companyId === companyId);
+			return {
+				registration_id: patient.registration_id,
+				nama: patient.nama,
+				nik_perusahaan: patient.nik_perusahaan,
+				tanggal_lahir: patient.tanggal_lahir,
+				jenis_kelamin: patient.jenis_kelamin,
+				bagian: patient.bagian,
+				mcu_terakhir: latest ? { tanggal_mcu: latest.date, kategori: latest.category } : null
+			};
+		}),
 		halaman: page,
 		per_halaman: perPage,
 		total: matches.length
@@ -228,22 +235,47 @@ function listEmployees(acting: Acting, companyId: string, params: URLSearchParam
 	return Response.json(body);
 }
 
-function mcuHistory(acting: Acting, patientId: string): Response {
-	const patient = PATIENTS.find((item) => item.patient_id === patientId);
+function mcuResume(acting: Acting, registrationId: string, params: URLSearchParams): Response {
+	const patient = PATIENTS.find((item) => String(item.registration_id) === registrationId);
 	// Pasien tanpa relasi kerja aktif dengan perusahaan peminta dijawab sama dengan pasien yang tidak ada.
 	if (!patient || patient.activeCompanyId !== acting.companyId) return notFound();
-	if (patient.patient_id === MOCK_PATIENT_SERVER_ERROR) {
+	if (registrationId === MOCK_REGISTRATION_SERVER_ERROR) {
 		return errorResponse(500, ERROR_CODE.SERVER_ERROR, 'Terjadi kesalahan');
 	}
+	const years = (params.get('years') ?? '').split(',');
+	if (years.length > MAX_YEARS || !years.every((year) => /^\d{4}$/.test(year))) {
+		return errorResponse(400, ERROR_CODE.INVALID_PARAMETER, 'Parameter tidak valid');
+	}
 
-	// Hanya PIC yang dibatasi ke perusahaannya sendiri (D-09, D-10, D-39).
+	// Hanya PIC yang dibatasi ke MCU di perusahaannya sendiri (D-09, D-10, D-39).
 	const seesAllCompanies = acting.role !== CONTRACT_ROLE.PIC;
-	const riwayat = releasedEncounters(patient)
-		.filter((item) => seesAllCompanies || isAtCompany(item, acting.companyId))
-		.sort((a, b) => b.tanggal_mcu.localeCompare(a.tanggal_mcu))
-		.map(toContract);
-
-	const body: McuHistoryContract = { patient_id: patient.patient_id, riwayat };
+	const mcus = visibleMcus(
+		patient,
+		(item) => seesAllCompanies || item.companyId === acting.companyId
+	);
+	const body: MockResumeBody = {
+		status: 'success',
+		data: {
+			registration_id: patient.registration_id,
+			no_mcu: String(patient.registration_id % 100),
+			patient: {
+				nik: patient.nik_perusahaan,
+				gender: patient.jenis_kelamin === 'P' ? 'WANITA' : 'PRIA',
+				birth_date: patient.tanggal_lahir ?? null,
+				age_detail: ageDetail(patient.tanggal_lahir ?? null),
+				department: patient.bagian ?? null
+			},
+			bmi: patient.bmi,
+			resumes_by_year: Object.fromEntries(
+				years.map((year) => [
+					year,
+					mcus
+						.filter((item) => item.date.startsWith(year))
+						.flatMap((item) => resumeItems(patient.registration_id, item))
+				])
+			)
+		}
+	};
 	return Response.json(body);
 }
 
@@ -256,50 +288,65 @@ function readActing(headers: Headers): Acting | null {
 	return { userId, role: role as ContractRole, companyId };
 }
 
-function encounter(
-	encounterId: string,
+function mcu(
 	date: string,
-	company: { company_id: string; nama: string },
-	status: McuSummaryContract['status_kerja'],
-	conclusion: string,
-	recommendation: string
-): MockEncounter {
-	return {
-		encounter_id: encounterId,
-		tanggal_mcu: date,
-		perusahaan_saat_mcu: company,
-		status_kerja: status,
-		status_kerja_setelah_follow_up: null,
-		kesimpulan: conclusion,
-		saran: recommendation,
-		released: true
-	};
+	companyId: string,
+	category: McuCategory | null,
+	doctorName: string | null,
+	recommendations: string[]
+): MockMcu {
+	return { date, companyId, category, doctorName, recommendations, released: true };
 }
 
-function releasedEncounters(patient: MockPatient) {
-	return patient.encounters.filter((item) => item.released);
+// Yang sudah dirilis saja, terbaru di depan.
+function visibleMcus(patient: MockPatient, isVisible: (item: MockMcu) => boolean) {
+	return patient.mcus
+		.filter((item) => item.released && isVisible(item))
+		.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function isAtCompany(item: MockEncounter, companyId: string) {
-	return item.perusahaan_saat_mcu.company_id === companyId;
+// Anjuran diisi lebih dulu, kategori sesudahnya, seperti contoh respons medicalcitra.
+// Id dibuat dari registration_id dan tanggal supaya unik dan tetap sama di setiap panggilan.
+function resumeItems(registrationId: number, item: MockMcu): ResumeItemContract[] {
+	const baseId = Number(`${registrationId}${item.date.replaceAll('-', '')}`) * 100;
+	const row = (
+		order: number,
+		type: string,
+		result: string,
+		doctorName: string | null
+	): ResumeItemContract => ({
+		id: baseId + order,
+		type,
+		result,
+		doctor_name: doctorName,
+		input_by: null,
+		input_at: `${item.date}T10:${String(order).padStart(2, '0')}:00+07:00`,
+		examination_date: item.date
+	});
+	const recommendations = item.recommendations.map((text, index) =>
+		row(index, RESUME_TYPE.RECOMMENDATION, text, null)
+	);
+	if (!item.category) return recommendations;
+	return [
+		...recommendations,
+		row(recommendations.length, RESUME_TYPE.CATEGORY, item.category, item.doctorName)
+	];
 }
 
-function latest(items: MockEncounter[]): McuSummaryContract | null {
-	const [newest] = [...items].sort((a, b) => b.tanggal_mcu.localeCompare(a.tanggal_mcu));
-	return newest ? toContract(newest) : null;
+function ageDetail(birthDate: string | null) {
+	if (!birthDate) return '-';
+	const years = Math.floor((Date.now() - Date.parse(birthDate)) / (365.25 * 86_400_000));
+	return `${years} Tahun`;
 }
 
-// Membuang field internal mock supaya response hanya berisi field kontrak.
-function toContract(item: MockEncounter): McuSummaryContract {
-	return {
-		encounter_id: item.encounter_id,
-		tanggal_mcu: item.tanggal_mcu,
-		perusahaan_saat_mcu: item.perusahaan_saat_mcu,
-		status_kerja: item.status_kerja,
-		status_kerja_setelah_follow_up: item.status_kerja_setelah_follow_up,
-		kesimpulan: item.kesimpulan,
-		saran: item.saran
-	};
+// Pola path dari PATH supaya mock dan client tidak menulis path dua kali.
+function pathPattern(template: string) {
+	const [before = '', after = ''] = template.split(encodeURIComponent('{id}'));
+	return new RegExp(`^${escapeRegExp(before)}([^/]+)${escapeRegExp(after)}$`);
+}
+
+function escapeRegExp(text: string) {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function isPositiveInteger(value: number) {

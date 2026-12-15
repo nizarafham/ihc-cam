@@ -2,7 +2,7 @@ import { ROLE } from '#lib/features/account/constants.ts';
 import { grantCoversCompany } from '#lib/features/account/grants.ts';
 import { recordViewOnce } from '#lib/features/audit/service.server.ts';
 import { ringkasanClient } from '#lib/integrations/medicalcitra/index.server.ts';
-import type { ActingContext, McuSummary } from '#lib/integrations/medicalcitra/types.ts';
+import type { ActingContext, McuHistory } from '#lib/integrations/medicalcitra/types.ts';
 import { auditActor } from '#lib/server/audit.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import { AppError } from '#lib/server/errors.ts';
@@ -11,6 +11,8 @@ import { AUDIT_ACTION, AUDIT_ENTITY } from './constants.ts';
 import { matchEmployee } from './mcu-match.ts';
 
 const SEARCH_PAGE_SIZE = 100;
+
+const EMPTY_HISTORY: McuHistory = { bmi: null, summaries: [] };
 
 export type McuSubject = {
 	patientId: number;
@@ -27,12 +29,13 @@ function actingContext(actor: Actor, companyId: string): ActingContext | null {
 	return isStaff ? { userId: actor.userId, role: ROLE.CLINIC_STAFF, companyId } : null;
 }
 
-// Ringkasan MCU pasien, terbaru di depan. Tidak pernah gagal: apa pun masalahnya hasilnya kosong
-// dan halaman menampilkan "Ringkasan MCU belum tersedia" (FR-IHC-054, BR-025).
-export async function listMcuSummaries(actor: Actor, subject: McuSubject): Promise<McuSummary[]> {
+// Ringkasan MCU pasien, terbaru di depan, dengan BMI untuk Dokter/Perawat IHC (D-82). Tidak pernah
+// gagal: apa pun masalahnya hasilnya kosong dan halaman menampilkan "Ringkasan MCU belum tersedia"
+// (FR-IHC-054, BR-025).
+export async function listMcuSummaries(actor: Actor, subject: McuSubject): Promise<McuHistory> {
 	const { employeeNumber } = subject;
 	const acting = actingContext(actor, subject.companyId);
-	if (!acting || !employeeNumber) return [];
+	if (!acting || !employeeNumber) return EMPTY_HISTORY;
 
 	try {
 		const { data: employees } = await ringkasanClient.listEmployees(acting, {
@@ -40,11 +43,11 @@ export async function listMcuSummaries(actor: Actor, subject: McuSubject): Promi
 			perPage: SEARCH_PAGE_SIZE
 		});
 		const employee = matchEmployee(employees.items, { ...subject, employeeNumber });
-		if (!employee) return [];
+		if (!employee) return EMPTY_HISTORY;
 
 		const { data: history, requestId } = await ringkasanClient.getMcuHistory(
 			acting,
-			employee.patientId
+			employee.registrationId
 		);
 		await recordViewOnce({
 			...auditActor(actor, { requestId }),
@@ -55,10 +58,10 @@ export async function listMcuSummaries(actor: Actor, subject: McuSubject): Promi
 			companyId: subject.companyId,
 			patientId: String(subject.patientId)
 		});
-		return history.toSorted((a, b) => b.mcuDate.localeCompare(a.mcuDate));
+		return history;
 	} catch (cause) {
 		// AppError dari klien medicalcitra sudah dicatat di klien.
 		if (!(cause instanceof AppError)) log('error', 'MCU summary failed', { error: cause });
-		return [];
+		return EMPTY_HISTORY;
 	}
 }

@@ -65,19 +65,33 @@ export async function listReturns(db: DbOrTx, filter: ReturnFilter & ListWindow)
 			status: stockReturns.status,
 			clinicName: clinics.name,
 			sentAt: stockReturns.sentAt,
-			senderName: senders.name,
-			lineCount: count(stockReturnLines.id)
+			senderName: senders.name
 		})
 		.from(stockReturns)
 		.innerJoin(inventoryLocations, eq(inventoryLocations.id, stockReturns.locationId))
 		.innerJoin(clinics, eq(clinics.id, inventoryLocations.clinicId))
 		.innerJoin(senders, eq(senders.id, stockReturns.sentBy))
-		.leftJoin(stockReturnLines, eq(stockReturnLines.returnId, stockReturns.id))
 		.where(listCondition(filter))
-		.groupBy(stockReturns.id, clinics.name, senders.name)
 		.orderBy(...sortOrder(RETURN_ORDER, filter.sort))
 		.limit(filter.limit)
 		.offset(filter.offset);
+}
+
+// Dijumlah per satuan dasar, karena item yang berbeda bisa punya satuan dasar berbeda.
+export async function sumReturnQuantities(db: DbOrTx, returnIds: number[]) {
+	if (returnIds.length === 0) return [];
+	return db
+		.select({
+			returnId: stockReturnLines.returnId,
+			unitName: units.name,
+			qty: sql<number>`sum(${stockReturnLines.qtySentBase})`.mapWith(Number)
+		})
+		.from(stockReturnLines)
+		.innerJoin(inventoryItems, eq(inventoryItems.id, stockReturnLines.itemId))
+		.innerJoin(units, eq(units.id, inventoryItems.baseUnitId))
+		.where(inArray(stockReturnLines.returnId, returnIds))
+		.groupBy(stockReturnLines.returnId, units.id, units.name)
+		.orderBy(asc(units.name));
 }
 
 export async function countReturns(db: DbOrTx, filter: ReturnFilter) {

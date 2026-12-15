@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { readListQuery } from '#lib/list-query.ts';
 
+// Kode tidak diisi user: dibuat otomatis saat tindakan ditambahkan.
 export const procedureSchema = z.object({
-	code: z.string().trim().min(1, { error: 'Kode wajib diisi.' }).max(32),
 	name: z.string().trim().min(1, { error: 'Nama tindakan wajib diisi.' }).max(255)
 });
 

@@ -9,6 +9,12 @@ import { auditActor, type RequestContext } from '#lib/server/audit.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import { AUDIT_ACTION, AUDIT_ENTITY } from './constants.ts';
 
+// PIC selalu berscope perusahaan; satu catatan audit untuk semua perusahaannya.
+export function picCompanyIds(actor: Actor): string[] {
+	const filter = companyFilterOf(actor.grants);
+	return filter.all ? [] : filter.companyIds.toSorted();
+}
+
 export async function listPicVisits(
 	actor: Actor,
 	query: ListQuery & { search: string },
@@ -17,9 +23,7 @@ export async function listPicVisits(
 	const { visits, total } = await listVisitOutcomes(actor, query);
 	const rests = await listRestPeriods(visits.map((visit) => visit.id));
 
-	// PIC selalu berscope perusahaan; satu catatan audit untuk semua perusahaannya.
-	const filter = companyFilterOf(actor.grants);
-	const companyIds = filter.all ? [] : filter.companyIds.toSorted();
+	const companyIds = picCompanyIds(actor);
 	await recordViewOnce({
 		...auditActor(actor, context),
 		actorRole: ROLE.PIC,

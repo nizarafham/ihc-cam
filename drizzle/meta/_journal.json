@@ -92,6 +92,13 @@
       "when": 1797225324949,
       "tag": "0012_kode_ihc_id_perusahaan",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1797237193623,
+      "tag": "0013_nama_tindakan_unik",
+      "breakpoints": true
     }
   ]
 }

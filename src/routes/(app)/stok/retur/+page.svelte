@@ -66,7 +66,7 @@
 					<Table.Head>Nomor retur</Table.Head>
 					<Table.Head>IHC</Table.Head>
 					<DateHead label="Dikirim" {sort} />
-					<Table.Head>Jumlah baris</Table.Head>
+					<Table.Head>Jumlah barang</Table.Head>
 					<Table.Head>Status</Table.Head>
 					<Table.Head>Aksi</Table.Head>
 				</Table.Row>
@@ -81,7 +81,11 @@
 							<p>{formatDateTime(stockReturn.sentAt)}</p>
 							<p class="text-xs text-muted-foreground">{stockReturn.senderName}</p>
 						</Table.Cell>
-						<Table.Cell>{formatNumber(stockReturn.lineCount)}</Table.Cell>
+						<Table.Cell>
+							{stockReturn.quantities
+								.map((quantity) => `${formatNumber(quantity.qty)} ${quantity.unitName}`)
+								.join(', ')}
+						</Table.Cell>
 						<Table.Cell>
 							<ReturnStatusBadge status={stockReturn.status} />
 						</Table.Cell>

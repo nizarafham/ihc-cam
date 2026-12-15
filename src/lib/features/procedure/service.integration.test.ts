@@ -35,10 +35,31 @@ const context = { requestId: 'test' };
 const COMPANY_A = 'CMP-TND-A';
 const COMPANY_B = 'CMP-TND-B';
 
-const uniqueCode = () => `TND-${crypto.randomUUID().slice(0, 8)}`;
+const uniqueSuffix = () => crypto.randomUUID().slice(0, 8);
 
+// Nama tindakan unik, jadi setiap baris test diberi akhiran acak.
 async function insertProcedure(tx: Tx, name = 'Jahit luka') {
-	return repository.insertProcedure(tx, { code: uniqueCode(), name }, null);
+	return repository.insertProcedure(
+		tx,
+		{ code: `TND-${uniqueSuffix()}`, name: `${name} ${uniqueSuffix()}` },
+		null
+	);
+}
+
+async function findProcedure(tx: Tx, code: string) {
+	const [row] = await tx
+		.select({
+			id: procedures.id,
+			code: procedures.code,
+			name: procedures.name,
+			createdBy: procedures.createdBy,
+			updatedBy: procedures.updatedBy,
+			updatedAt: procedures.updatedAt
+		})
+		.from(procedures)
+		.where(eq(procedures.code, code));
+	if (!row) throw new Error('Tindakan tidak tersimpan');
+	return row;
 }
 
 async function priceRowsOf(actor: Actor, procedureId: number) {
@@ -49,17 +70,44 @@ async function priceRowsOf(actor: Actor, procedureId: number) {
 }
 
 describe('master tindakan (D-73)', () => {
-	it('kode tidak boleh sama, dan tindakan nonaktif tidak bisa dipilih', async () => {
+	it('kode dibuat dari id: TND- dan minimal 3 digit', async () => {
 		await withRollback(async (tx) => {
 			const actor = await insertTestActor(tx, ROLE.CAM_PHARMACIST);
-			const code = uniqueCode();
-			await createProcedure(actor, { code, name: 'Nebulizer' }, context);
-			await expect(createProcedure(actor, { code, name: 'Lain' }, context)).rejects.toThrow(
-				ConflictError
+			const { code } = await createProcedure(
+				actor,
+				{ name: `Nebulizer ${uniqueSuffix()}` },
+				context
 			);
+			const created = await findProcedure(tx, code);
+			expect(code).toBe(`TND-${String(created.id).padStart(3, '0')}`);
+		});
+	});
 
-			const created = (await listProcedureOptions()).find((option) => option.code === code);
-			if (!created) throw new Error('Tindakan tidak tersimpan');
+	it('nama tidak boleh sama, juga jika beda huruf besar-kecil atau saat diubah', async () => {
+		await withRollback(async (tx) => {
+			const actor = await insertTestActor(tx, ROLE.CAM_PHARMACIST);
+			const name = `Nebulizer ${uniqueSuffix()}`;
+			await createProcedure(actor, { name }, context);
+			const duplicate = createProcedure(actor, { name: name.toUpperCase() }, context);
+			await expect(duplicate).rejects.toThrow(new ConflictError('Nama tindakan sudah ada.'));
+
+			const { code } = await createProcedure(actor, { name: `Lain ${uniqueSuffix()}` }, context);
+			const other = await findProcedure(tx, code);
+			await expect(updateProcedure(actor, other.id, { name }, context)).rejects.toThrow(
+				new ConflictError('Nama tindakan sudah ada.')
+			);
+		});
+	});
+
+	it('tindakan nonaktif tidak bisa dipilih', async () => {
+		await withRollback(async (tx) => {
+			const actor = await insertTestActor(tx, ROLE.CAM_PHARMACIST);
+			const { code } = await createProcedure(
+				actor,
+				{ name: `Nebulizer ${uniqueSuffix()}` },
+				context
+			);
+			const created = await findProcedure(tx, code);
 			await setProcedureActive(actor, created.id, false, context);
 			const options = await listProcedureOptions();
 			expect(options.some((option) => option.id === created.id)).toBe(false);
@@ -72,32 +120,25 @@ describe('master tindakan (D-73)', () => {
 				insertTestActor(tx, ROLE.CAM_PHARMACIST),
 				insertTestActor(tx, ROLE.CAM_PHARMACIST)
 			]);
-			const code = uniqueCode();
-			await createProcedure(creator, { code, name: 'Nebulizer' }, context);
-			const selectProcedure = () =>
-				tx
-					.select({
-						id: procedures.id,
-						createdBy: procedures.createdBy,
-						updatedBy: procedures.updatedBy,
-						updatedAt: procedures.updatedAt
-					})
-					.from(procedures)
-					.where(eq(procedures.code, code));
-
-			const [created] = await selectProcedure();
-			if (!created) throw new Error('Tindakan tidak tersimpan');
+			const { code } = await createProcedure(
+				creator,
+				{ name: `Nebulizer ${uniqueSuffix()}` },
+				context
+			);
+			const created = await findProcedure(tx, code);
 			expect(created).toMatchObject({
 				createdBy: creator.userId,
 				updatedBy: null,
 				updatedAt: null
 			});
 
-			await updateProcedure(editor, created.id, { code, name: 'Nebulizer Anak' }, context);
-			const [edited] = await selectProcedure();
-			expect(edited?.createdBy).toBe(creator.userId);
-			expect(edited?.updatedBy).toBe(editor.userId);
-			expect(edited?.updatedAt).toBeInstanceOf(Date);
+			const newName = `Nebulizer Anak ${uniqueSuffix()}`;
+			await updateProcedure(editor, created.id, { name: newName }, context);
+			const edited = await findProcedure(tx, code);
+			expect(edited.name).toBe(newName);
+			expect(edited.createdBy).toBe(creator.userId);
+			expect(edited.updatedBy).toBe(editor.userId);
+			expect(edited.updatedAt).toBeInstanceOf(Date);
 		});
 	});
 

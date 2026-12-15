@@ -80,6 +80,11 @@ export function readSearch(params: QueryParams, prefix: string): string {
 	return searchSchema.parse(Object.fromEntries(ownParams(params, prefix))).cari;
 }
 
+// Untuk halaman yang memuat lebih dari satu daftar dengan pencarian, dipakai juga laporannya (D-81).
+export function readSearchListQuery(params: QueryParams, prefix: string) {
+	return { search: readSearch(params, prefix), ...readListQuery(params, prefix) };
+}
+
 // Nilai yang tidak valid diganti nilai bawaan, jadi tidak pernah gagal.
 export function readListQuery(
 	params: QueryParams,

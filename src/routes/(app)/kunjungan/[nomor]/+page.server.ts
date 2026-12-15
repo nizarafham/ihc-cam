@@ -75,7 +75,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		items,
 		forms: await visitForms(detail, dispensings),
 		// Tidak ditunggu: halaman tampil dulu walau API medicalcitra lambat (FR-IHC-054).
-		mcuSummaries: listMcuSummaries(actor, encounter)
+		mcuHistory: listMcuSummaries(actor, encounter)
 	};
 };
 

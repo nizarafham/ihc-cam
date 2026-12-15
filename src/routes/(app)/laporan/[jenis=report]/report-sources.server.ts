@@ -4,17 +4,19 @@ import { clinicReport, userReport } from '#lib/features/account/report.server.ts
 import { readUserListQuery } from '#lib/features/account/schema.ts';
 import { auditLogReport } from '#lib/features/audit/report.server.ts';
 import { readAuditLogQuery } from '#lib/features/audit/schema.ts';
-import { CATALOG_MANAGER_ROLES } from '#lib/features/catalog/constants.ts';
-import { itemReport, unitReport } from '#lib/features/catalog/report.server.ts';
+import { CATALOG_MANAGER_ROLES, ITEM_DETAIL_LIST } from '#lib/features/catalog/constants.ts';
+import { itemPriceReport, itemReport, unitReport } from '#lib/features/catalog/report.server.ts';
 import { readItemListQuery } from '#lib/features/catalog/schema.ts';
 import {
 	followUpReport,
+	patientVisitReport,
 	queueReport,
 	visitHistoryReport
 } from '#lib/features/encounter/report.server.ts';
 import { readQueueQuery, readVisitHistoryQuery } from '#lib/features/encounter/schema.ts';
 import { STOCK_MANAGER_ROLES, STOCK_VIEWER_ROLES } from '#lib/features/inventory/constants.ts';
 import {
+	itemMinimumReport,
 	ledgerReport,
 	lowStockReport,
 	stockReport
@@ -25,7 +27,7 @@ import { PIC_ROLES } from '#lib/features/pic/constants.ts';
 import { employeeReport, picVisitReport } from '#lib/features/pic/report.server.ts';
 import { readEmployeeListQuery, readPicVisitQuery } from '#lib/features/pic/schema.ts';
 import { PROCEDURE_MANAGER_ROLES } from '#lib/features/procedure/constants.ts';
-import { procedureReport } from '#lib/features/procedure/report.server.ts';
+import { procedurePriceReport, procedureReport } from '#lib/features/procedure/report.server.ts';
 import { readProcedureListQuery } from '#lib/features/procedure/schema.ts';
 import {
 	RECEIPT_VIEWER_ROLES,
@@ -39,19 +41,34 @@ import { readRequestListQuery } from '#lib/features/stock-request/schema.ts';
 import { RETURN_VIEWER_ROLES } from '#lib/features/stock-return/constants.ts';
 import { returnReport } from '#lib/features/stock-return/report.server.ts';
 import { readReturnListQuery } from '#lib/features/stock-return/schema.ts';
-import { readListQuery } from '#lib/list-query.ts';
-import { REPORT, type Report, type ReportName } from '#lib/report.ts';
+import { readListQuery, readSearchListQuery } from '#lib/list-query.ts';
+import {
+	REPORT,
+	REPORT_OWNER_PARAM,
+	type Report,
+	type ReportFormat,
+	type ReportName
+} from '#lib/report.ts';
 import type { RequestContext } from '#lib/server/audit.ts';
 import type { Actor } from '#lib/server/authz.ts';
+import { idParam } from '#lib/server/params.ts';
 
 // Setiap laporan memakai role, pembaca query, dan service yang sama dengan halaman daftarnya,
 // jadi isi dan hak aksesnya ikut daftar itu (D-81).
 type ReportSource = {
 	roles: Role | readonly Role[];
-	// Halaman daftar asal, untuk tombol kembali di halaman cetak.
-	listHref: () => string;
-	build: (actor: Actor, params: URLSearchParams, context: RequestContext) => Promise<Report>;
+	// Halaman asal, untuk tombol kembali di halaman cetak.
+	listHref: (params: URLSearchParams) => string;
+	// Format dibawa supaya unduhan yang wajib dicatat (PIC, FR-PIC-013) tahu jenis berkasnya.
+	build: (
+		actor: Actor,
+		params: URLSearchParams,
+		context: RequestContext & { format: ReportFormat }
+	) => Promise<Report>;
 };
+
+// Id yang tidak valid dijawab 404, sama seperti halaman detailnya.
+const ownerId = (params: URLSearchParams) => idParam(params.get(REPORT_OWNER_PARAM) ?? '');
 
 export const REPORT_SOURCES: Record<ReportName, ReportSource> = {
 	[REPORT.VISIT_QUEUE]: {
@@ -143,5 +160,32 @@ export const REPORT_SOURCES: Record<ReportName, ReportSource> = {
 		roles: ROLE.SUPERADMIN,
 		listHref: () => resolve('/(app)/admin/audit'),
 		build: (_actor, params) => auditLogReport(readAuditLogQuery(params))
+	},
+	[REPORT.ITEM_MINIMUMS]: {
+		roles: CATALOG_MANAGER_ROLES,
+		listHref: (params) => resolve('/(app)/obat/[id]', { id: String(ownerId(params)) }),
+		build: (actor, params) =>
+			itemMinimumReport(
+				actor,
+				ownerId(params),
+				readSearchListQuery(params, ITEM_DETAIL_LIST.MINIMUM)
+			)
+	},
+	[REPORT.ITEM_PRICES]: {
+		roles: CATALOG_MANAGER_ROLES,
+		listHref: (params) => resolve('/(app)/obat/[id]', { id: String(ownerId(params)) }),
+		build: (actor, params) =>
+			itemPriceReport(actor, ownerId(params), readSearchListQuery(params, ITEM_DETAIL_LIST.PRICE))
+	},
+	[REPORT.PROCEDURE_PRICES]: {
+		roles: PROCEDURE_MANAGER_ROLES,
+		listHref: (params) => resolve('/(app)/tindakan/[id]', { id: String(ownerId(params)) }),
+		build: (actor, params) => procedurePriceReport(actor, ownerId(params))
+	},
+	[REPORT.PATIENT_VISITS]: {
+		roles: RECORD_VIEWER_ROLES,
+		listHref: (params) => resolve('/(app)/kunjungan/pasien/[id]', { id: String(ownerId(params)) }),
+		build: (actor, params, context) =>
+			patientVisitReport(actor, ownerId(params), readListQuery(params), context)
 	}
 };

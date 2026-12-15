@@ -1,18 +1,19 @@
 import type { z } from 'zod';
+import { todayInJakarta } from '#lib/dates.ts';
 import { ExternalServiceError, ForbiddenError, NotFoundError } from '#lib/server/errors.ts';
 import { log } from '#lib/server/log.ts';
 import {
-	API_PREFIX,
 	CONTRACT_ROLE_OF,
 	employeeListContract,
 	errorContract,
 	HEADER,
 	MAX_PER_PAGE,
-	mcuHistoryContract,
+	mcuResumeContract,
+	PATH,
 	toEmployeePage,
 	toMcuHistory
 } from './contract.ts';
-import type { ActingContext, EmployeeSummary, McuSummary, Page, WithRequestId } from './types.ts';
+import type { ActingContext, EmployeeSummary, McuHistory, Page, WithRequestId } from './types.ts';
 
 export type RingkasanClientConfig = {
 	// Mode mock memberi fetch palsu dari mock.server.ts; mode live memberi fetch global.
@@ -25,6 +26,14 @@ export type RingkasanClientConfig = {
 export type EmployeeQuery = { search?: string; page?: number; perPage?: number };
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+
+// Tahun berjalan dan dua tahun sebelumnya: cukup untuk membandingkan MCU tahunan (D-82).
+const MCU_HISTORY_YEARS = 3;
+
+function recentYears(now: Date): string {
+	const year = Number(todayInJakarta(now).slice(0, 4));
+	return Array.from({ length: MCU_HISTORY_YEARS }, (_, index) => year - index).join(',');
+}
 
 export function createRingkasanClient(config: RingkasanClientConfig) {
 	const baseUrl = config.baseUrl.replace(/\/+$/, '');
@@ -39,7 +48,7 @@ export function createRingkasanClient(config: RingkasanClientConfig) {
 		if (!contractRole) throw new ForbiddenError();
 
 		const requestId = crypto.randomUUID();
-		const url = `${baseUrl}${API_PREFIX}${path}${query?.size ? `?${query}` : ''}`;
+		const url = `${baseUrl}${path}${query?.size ? `?${query}` : ''}`;
 		const response = await config
 			.fetch(url, {
 				method: 'GET',
@@ -83,17 +92,23 @@ export function createRingkasanClient(config: RingkasanClientConfig) {
 			if (query.search) params.set('cari', query.search);
 			if (query.page) params.set('halaman', String(query.page));
 			if (query.perPage) params.set('per_halaman', String(Math.min(query.perPage, MAX_PER_PAGE)));
-			const path = `/perusahaan/${encodeURIComponent(context.companyId)}/pasien`;
-			const result = await get(context, path, employeeListContract, params);
+			const result = await get(
+				context,
+				PATH.employees(context.companyId),
+				employeeListContract,
+				params
+			);
 			return { data: toEmployeePage(result.data), requestId: result.requestId };
 		},
 
 		async getMcuHistory(
 			context: ActingContext,
-			patientId: string
-		): Promise<WithRequestId<McuSummary[]>> {
-			const path = `/pasien/${encodeURIComponent(patientId)}/ringkasan-mcu`;
-			const result = await get(context, path, mcuHistoryContract);
+			registrationId: string,
+			now = new Date()
+		): Promise<WithRequestId<McuHistory>> {
+			const params = new URLSearchParams({ years: recentYears(now) });
+			const path = PATH.mcuResume(registrationId);
+			const result = await get(context, path, mcuResumeContract, params);
 			return { data: toMcuHistory(result.data), requestId: result.requestId };
 		}
 	};

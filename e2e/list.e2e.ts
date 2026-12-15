@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { login, open } from './session.ts';
 
 // Pengguna contoh dari `pnpm db:seed` lebih dari 5, jadi daftarnya selalu punya dua halaman atau lebih.
@@ -128,7 +128,8 @@ test('permintaan stok: IHC dipilih lewat filter, Excel dan PDF berisi baris yang
 	page
 }) => {
 	await login(page, 'farmasi.cam@ihc.test');
-	await open(page, '/stok/permintaan?tampil=5');
+	// Terlama di depan, supaya permintaan baru dari test lain tidak menggeser baris yang dibandingkan.
+	await open(page, '/stok/permintaan?tampil=5&arah=turun');
 	await applyFilter(page, () => pick(page, 'IHC', 'IHC Contoh Satu'));
 	await expect(page).toHaveURL(/ihc=CMP-001/);
 	const shown = await page.locator('tbody tr td:nth-child(2)').allInnerTexts();
@@ -230,8 +231,74 @@ for (const [name, email, title] of REPORTS) {
 	});
 }
 
+// Tombol di kepala tabel halaman detail membawa id pemiliknya; cetakan kembali ke halaman itu.
+async function checkDetailReport(
+	page: Page,
+	table: Locator,
+	{ name, title, owner }: { name: string; title: string; owner: string }
+) {
+	const detailPath = new URL(page.url()).pathname;
+	const id = detailPath.split('/').at(-1) ?? '';
+	// Link dari resolve() bisa relatif, jadi dibandingkan setelah diubah ke URL lengkap.
+	const urlOf = async (link: Locator) =>
+		new URL((await link.getAttribute('href')) ?? '', page.url());
+	const excelUrl = await urlOf(table.getByRole('link', { name: 'Excel' }));
+	expect(excelUrl.pathname).toBe(`/laporan/${name}/excel`);
+	expect(excelUrl.searchParams.get('id')).toBe(id);
+	const excel = await page.request.get(excelUrl.href);
+	expect(excel.status()).toBe(200);
+	expect(excel.headers()['content-disposition']).toContain(`filename="${name}-`);
+
+	await page.addInitScript(() => {
+		window.print = () => document.body.setAttribute('data-printed', 'true');
+	});
+	await table.getByRole('link', { name: 'PDF' }).click();
+	await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
+	await expect(page.getByText(owner, { exact: false }).first()).toBeVisible();
+	const back = await urlOf(page.getByRole('link', { name: title }));
+	expect(back.pathname).toBe(detailPath);
+	expect(back.searchParams.has('id')).toBe(false);
+}
+
+// Riwayat kunjungan di halaman pasien diuji di visit.e2e.ts, karena butuh pasien yang masih di IHC itu.
+test('tabel di halaman detail obat dan tindakan punya Excel dan PDF (D-81)', async ({ page }) => {
+	await login(page, 'farmasi.cam@ihc.test');
+	await open(page, '/obat?cari=Paracetamol');
+	await page.getByRole('row').nth(1).getByRole('link', { name: 'Lihat' }).click();
+	await expect(page).toHaveURL(/\/obat\/\d+$/);
+	await page.waitForLoadState('networkidle');
+	const itemName = 'Paracetamol 500 mg';
+	const card = (title: string) => page.locator('[data-slot="card"]').filter({ hasText: title });
+
+	await checkDetailReport(page, card('Stok minimum per lokasi'), {
+		name: 'stok-minimum-obat',
+		title: 'Stok Minimum per Lokasi',
+		owner: itemName
+	});
+	await page.getByRole('link', { name: 'Stok Minimum per Lokasi' }).click();
+	await expect(page).toHaveURL(/\/obat\/\d+$/);
+	await page.waitForLoadState('networkidle');
+	await checkDetailReport(page, card('Harga per perusahaan'), {
+		name: 'harga-obat',
+		title: 'Harga per Perusahaan',
+		owner: itemName
+	});
+
+	await open(page, '/tindakan?cari=Jahit%20luka');
+	await page.getByRole('row').nth(1).getByRole('link', { name: 'Harga' }).click();
+	await expect(page).toHaveURL(/\/tindakan\/\d+$/);
+	await page.waitForLoadState('networkidle');
+	await checkDetailReport(page, card('Harga per perusahaan'), {
+		name: 'harga-tindakan',
+		title: 'Harga per Perusahaan',
+		owner: 'Jahit luka'
+	});
+});
+
 test('laporan ikut hak akses daftarnya, dan nama laporan lain tidak ada', async ({ page }) => {
 	await login(page, 'perawat.satu@ihc.test');
 	expect((await page.request.get('/laporan/audit-log/excel')).status()).toBe(403);
 	expect((await page.request.get('/laporan/rekam-medis/excel')).status()).toBe(404);
+	// Pemilik tabel detail yang tidak valid dijawab seperti data yang tidak ada.
+	expect((await page.request.get('/laporan/kunjungan-pasien/excel?id=abc')).status()).toBe(404);
 });

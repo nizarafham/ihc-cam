@@ -27,31 +27,55 @@ export async function getProcedure(procedureId: number) {
 	return procedure;
 }
 
-function rethrowDuplicateCode(cause: unknown): never {
+const CODE_PREFIX = 'TND';
+// Tiga digit seperti kode seed TND-001; id yang lebih panjang tidak dipotong.
+const CODE_DIGITS = 3;
+// Nama index unik kolom name hasil drizzle-kit.
+const NAME_KEY = 'procedures_name_unique';
+
+// Nama unik di DB. Kode dibuat dari id, jadi bentrok kode hanya terjadi jika kode itu sudah
+// diketik manual sebelumnya; menyimpan ulang memberi id dan kode baru.
+function rethrowDuplicate(cause: unknown): never {
+	if (isDuplicateKeyError(cause, NAME_KEY)) {
+		throw new ConflictError('Nama tindakan sudah ada.', { cause });
+	}
 	if (isDuplicateKeyError(cause)) {
-		throw new ConflictError('Kode tindakan sudah dipakai.', { cause });
+		throw new ConflictError('Kode tindakan bentrok. Simpan sekali lagi.', { cause });
 	}
 	throw cause;
+}
+
+function procedureCode(procedureId: number) {
+	return `${CODE_PREFIX}-${String(procedureId).padStart(CODE_DIGITS, '0')}`;
 }
 
 export async function createProcedure(
 	actor: Actor,
 	input: ProcedureInput,
 	context: RequestContext
-): Promise<void> {
+): Promise<{ code: string }> {
 	try {
-		await db.transaction(async (tx) => {
-			const procedureId = await repository.insertProcedure(tx, input, actor.userId);
+		return await db.transaction(async (tx) => {
+			// Kode diambil dari id, jadi baris ditulis dulu dengan kode sementara yang unik.
+			const temporaryCode = crypto.randomUUID().replaceAll('-', '');
+			const procedureId = await repository.insertProcedure(
+				tx,
+				{ code: temporaryCode, name: input.name },
+				actor.userId
+			);
+			const code = procedureCode(procedureId);
+			await repository.setProcedureCode(tx, procedureId, code);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.PROCEDURE_CREATED,
 				entityType: AUDIT_ENTITY.PROCEDURE,
 				entityId: String(procedureId),
-				after: input
+				after: { code, name: input.name }
 			});
+			return { code };
 		});
 	} catch (cause) {
-		rethrowDuplicateCode(cause);
+		rethrowDuplicate(cause);
 	}
 }
 
@@ -65,18 +89,18 @@ export async function updateProcedure(
 		await db.transaction(async (tx) => {
 			const before = await repository.findProcedureById(tx, procedureId);
 			if (!before) throw new NotFoundError();
-			await repository.updateProcedure(tx, procedureId, input, actor.userId);
+			await repository.updateProcedureName(tx, procedureId, input.name, actor.userId);
 			await recordAudit(tx, {
 				...auditActor(actor, context),
 				action: AUDIT_ACTION.PROCEDURE_UPDATED,
 				entityType: AUDIT_ENTITY.PROCEDURE,
 				entityId: String(procedureId),
-				before: { code: before.code, name: before.name },
+				before: { name: before.name },
 				after: input
 			});
 		});
 	} catch (cause) {
-		rethrowDuplicateCode(cause);
+		rethrowDuplicate(cause);
 	}
 }
 

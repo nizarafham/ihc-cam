@@ -29,8 +29,9 @@ describe('listMcuSummaries', () => {
 	it('menampilkan ringkasan terbaru lebih dulu dan mencatat aksesnya (AC-21)', async () => {
 		await withRollback(async (tx) => {
 			const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
-			const summaries = await listMcuSummaries(nurse, BUDI);
+			const { bmi, summaries } = await listMcuSummaries(nurse, BUDI);
 			expect(summaries.map((row) => row.mcuDate)).toEqual(['2026-03-12', '2025-03-10']);
+			expect(bmi).toEqual({ score: 23.88, category: 'Overweight' });
 			const logs = await tx
 				.select({ action: auditLogs.action })
 				.from(auditLogs)
@@ -44,10 +45,11 @@ describe('listMcuSummaries', () => {
 			const nurse = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
 			const superadmin = await insertTestActor(tx, ROLE.SUPERADMIN);
 			const broken = { ...BUDI, employeeNumber: 'EMP-0500', birthDate: '1985-07-07' };
-			expect(await listMcuSummaries(nurse, { ...BUDI, birthDate: '1990-05-13' })).toEqual([]);
-			expect(await listMcuSummaries(nurse, { ...BUDI, employeeNumber: null })).toEqual([]);
-			expect(await listMcuSummaries(nurse, broken)).toEqual([]);
-			expect(await listMcuSummaries(superadmin, BUDI)).toEqual([]);
+			const empty = { bmi: null, summaries: [] };
+			expect(await listMcuSummaries(nurse, { ...BUDI, birthDate: '1990-05-13' })).toEqual(empty);
+			expect(await listMcuSummaries(nurse, { ...BUDI, employeeNumber: null })).toEqual(empty);
+			expect(await listMcuSummaries(nurse, broken)).toEqual(empty);
+			expect(await listMcuSummaries(superadmin, BUDI)).toEqual(empty);
 		});
 	});
 
@@ -55,7 +57,7 @@ describe('listMcuSummaries', () => {
 		await withRollback(async (tx) => {
 			const ahmad = { ...BUDI, employeeNumber: 'A1', birthDate: '1988-01-20' };
 			const staff = await insertTestActor(tx, ROLE.CLINIC_STAFF, 'CMP-001');
-			expect(await listMcuSummaries(staff, ahmad)).toHaveLength(2);
+			expect((await listMcuSummaries(staff, ahmad)).summaries).toHaveLength(2);
 		});
 	});
 });

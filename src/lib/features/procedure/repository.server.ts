@@ -85,15 +85,19 @@ export async function insertProcedure(
 	return row.id;
 }
 
-export async function updateProcedure(
+export async function setProcedureCode(db: DbOrTx, procedureId: number, code: string) {
+	await db.update(procedures).set({ code }).where(eq(procedures.id, procedureId));
+}
+
+export async function updateProcedureName(
 	db: DbOrTx,
 	procedureId: number,
-	values: ProcedureValues,
+	name: string,
 	updatedBy: string
 ) {
 	await db
 		.update(procedures)
-		.set({ ...values, updatedBy, updatedAt: new Date() })
+		.set({ name, updatedBy, updatedAt: new Date() })
 		.where(eq(procedures.id, procedureId));
 }
 

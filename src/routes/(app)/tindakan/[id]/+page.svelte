@@ -3,6 +3,7 @@
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import ActionButton from '#lib/components/shared/action-button.svelte';
 	import ActiveBadge from '#lib/components/shared/active-badge.svelte';
+	import ExportButtons from '#lib/components/shared/export-buttons.svelte';
 	import PageHeader from '#lib/components/shared/page-header.svelte';
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -10,6 +11,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formatDateTime, formatRupiah } from '#lib/format.ts';
 	import { DEFAULT_SORT, SORT_BY, type Sort } from '#lib/list-query.ts';
+	import { REPORT } from '#lib/report.ts';
 	import { numberRows } from '#lib/table-rows.ts';
 	import type { PageProps } from './$types';
 
@@ -38,6 +40,13 @@
 		<Card.Header>
 			<Card.Title>Harga per perusahaan</Card.Title>
 			<Card.Description>Isi 0 jika tindakan ini gratis untuk perusahaan tersebut.</Card.Description>
+			<Card.Action class="flex gap-2">
+				<ExportButtons
+					report={REPORT.PROCEDURE_PRICES}
+					total={data.prices.length}
+					ownerId={data.procedure.id}
+				/>
+			</Card.Action>
 		</Card.Header>
 		<Card.Content>
 			<Table.Root>

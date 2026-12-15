@@ -29,15 +29,6 @@
 
 <form method="POST" action={isNew ? '?/tambah' : '?/ubah'} class="space-y-4" use:enhance>
 	{#if !isNew}<input type="hidden" name="procedureId" value={procedureId} />{/if}
-	<Form.Field {form} name="code">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Kode</Form.Label>
-				<Input {...props} bind:value={$formData.code} placeholder="Contoh: TND-001" />
-			{/snippet}
-		</Form.Control>
-		<Form.FieldErrors />
-	</Form.Field>
 	<Form.Field {form} name="name">
 		<Form.Control>
 			{#snippet children({ props })}

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { dummyPatient, dummyProcedure, type Patient } from './dummy.ts';
 import { confirm, login, notice, open } from './session.ts';
 
@@ -8,11 +8,26 @@ const DOCTOR_SATU = 'dokter.satu@ihc.test';
 const PHARMACIST = 'farmasi.cam@ihc.test';
 const ADMIN_SATU = 'admin.satu@ihc.test';
 const PIC_SATU = 'pic.satu@ihc.test';
+const PIC_DUA = 'pic.dua@ihc.test';
+const STAFF_DUA = 'perawat.dua@ihc.test';
 const CLINIC_SATU = 'IHC Contoh Satu';
 const SUPPLY = { code: 'BHP-002', name: 'Sarung tangan' };
 
 // Test memakai stok dan antrean klinik yang sama, jadi berjalan berurutan.
 test.describe.configure({ mode: 'serial' });
+
+// Membuka beberapa alamat langsung, seperti diketik di browser, dengan satu akun.
+async function openAs(browser: Browser, email: string, paths: string[]) {
+	const context = await browser.newContext();
+	await login(await context.newPage(), email);
+	return Promise.all(
+		paths.map(async (path) => {
+			const page = await context.newPage();
+			const response = await page.goto(path);
+			return { page, status: response?.status() };
+		})
+	);
+}
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
 
@@ -222,7 +237,8 @@ test('ringkasan MCU tampil untuk pasien yang cocok (AC-21)', async ({ page }) =>
 		sex: 'Laki-laki'
 	});
 
-	await expect(page.getByText('Kolesterol sedikit tinggi')).toBeVisible();
+	await expect(page.getByText('Diet rendah karbohidrat dan lemak')).toBeVisible();
+	await expect(page.getByText('23,88 (Overweight)')).toBeVisible();
 	await cancelVisit(page);
 });
 
@@ -343,7 +359,7 @@ test('pasien pindah perusahaan: riwayat tetap satu, klinik lama tidak lagi membu
 	expect((await oldClinic.goto(oldVisitPath))?.status()).toBe(200);
 });
 
-test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di kunjungan (D-73)', async ({
+test('tindakan: kode dibuat otomatis, nama tidak boleh dobel, harga per perusahaan, dicatat di kunjungan (D-73)', async ({
 	browser
 }) => {
 	const procedure = dummyProcedure();
@@ -352,16 +368,30 @@ test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di k
 	await open(admin, '/tindakan');
 	await admin.getByRole('button', { name: 'Tambah Tindakan' }).click();
 	const dialog = admin.getByRole('dialog');
-	await dialog.getByLabel('Kode').fill(procedure.code);
+	await expect(dialog.getByLabel('Kode')).toHaveCount(0);
 	await dialog.getByLabel('Nama tindakan').fill(procedure.name);
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
 	await confirm(admin, 'Tambah');
 	await expect(dialog).toBeHidden();
+	const added = notice(admin, 'success').filter({ hasText: procedure.name });
+	await expect(added).toContainText(/ditambahkan dengan kode TND-\d+\./);
+	const code = /TND-\d+/.exec(await added.innerText())?.[0] ?? '';
 
-	await open(admin, `/tindakan?cari=${procedure.code}`);
+	// Nama yang sama ditolak, walau huruf besar-kecilnya beda.
+	await admin.getByRole('button', { name: 'Tambah Tindakan' }).click();
+	await dialog.getByLabel('Nama tindakan').fill(procedure.name.toUpperCase());
+	await dialog.getByRole('button', { name: 'Simpan' }).click();
+	await confirm(admin, 'Tambah');
+	await expect(
+		notice(admin, 'error').filter({ hasText: 'Nama tindakan sudah ada.' })
+	).toBeVisible();
+	await expect(dialog).toBeVisible();
+	await admin.keyboard.press('Escape');
+
+	await open(admin, `/tindakan?cari=${code}`);
 	await admin
 		.getByRole('row')
-		.filter({ hasText: procedure.code })
+		.filter({ hasText: procedure.name })
 		.getByRole('link', { name: 'Harga' })
 		.click();
 	await expect(admin).toHaveTitle(/ · Tindakan · IHC$/);
@@ -380,8 +410,8 @@ test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di k
 	await login(staff, STAFF_SATU);
 	await registerVisit(staff, dummyPatient());
 	await staff.getByLabel('Tindakan', { exact: true }).click();
-	await staff.getByPlaceholder('Cari kode atau nama').fill(procedure.code);
-	await staff.getByRole('option', { name: new RegExp(procedure.code) }).click();
+	await staff.getByPlaceholder('Cari kode atau nama').fill(code);
+	await staff.getByRole('option', { name: new RegExp(procedure.name) }).click();
 	await staff.getByLabel('Berapa kali').fill('2');
 	await staff.getByRole('button', { name: 'Catat tindakan' }).click();
 	await confirm(staff, 'Catat tindakan');
@@ -393,6 +423,39 @@ test('tindakan: Admin IHC mengatur harga perusahaannya, perawat mencatatnya di k
 	await submitDialog(reason, 'Batalkan');
 	await expect(staff.getByText('Salah pilih tindakan')).toBeVisible();
 	await cancelVisit(staff);
+});
+
+test('riwayat kunjungan di halaman pasien punya Excel dan PDF (D-81)', async ({ page }) => {
+	await login(page, STAFF_SATU);
+	const patient = dummyPatient();
+	const visitPath = await registerVisit(page, patient);
+	await page.getByRole('link', { name: 'Biodata dan riwayat pasien' }).click();
+	await expect(page).toHaveURL(/\/kunjungan\/pasien\/\d+$/);
+	await page.waitForLoadState('networkidle');
+	const patientPath = new URL(page.url()).pathname;
+
+	// Link dari resolve() bisa relatif, jadi dibandingkan setelah diubah ke URL lengkap.
+	const urlOf = async (link: Locator) =>
+		new URL((await link.getAttribute('href')) ?? '', page.url());
+	const excelUrl = await urlOf(page.getByRole('link', { name: 'Excel' }));
+	expect(excelUrl.pathname).toBe('/laporan/kunjungan-pasien/excel');
+	expect(excelUrl.searchParams.get('id')).toBe(patientPath.split('/').at(-1));
+	expect((await page.request.get(excelUrl.href)).status()).toBe(200);
+
+	await page.addInitScript(() => {
+		window.print = () => document.body.setAttribute('data-printed', 'true');
+	});
+	await page.getByRole('link', { name: 'PDF' }).click();
+	await expect(heading(page, 'Riwayat Kunjungan Pasien')).toBeVisible();
+	await expect(page.getByText(patient.name)).toBeVisible();
+	await expect(page.getByRole('row').filter({ hasText: visitPath.split('/').at(-1) })).toHaveCount(
+		1
+	);
+	const back = await urlOf(page.getByRole('link', { name: 'Riwayat Kunjungan Pasien' }));
+	expect(back.pathname).toBe(patientPath);
+
+	await open(page, visitPath);
+	await cancelVisit(page);
 });
 
 test('PIC melihat ringkasan MCU perusahaannya dan kunjungan IHC tanpa keluhan (D-75)', async ({
@@ -408,7 +471,10 @@ test('PIC melihat ringkasan MCU perusahaannya dan kunjungan IHC tanpa keluhan (D
 	const pic = await browser.newPage();
 	await login(pic, PIC_SATU);
 	await open(pic, `/pic/kunjungan?cari=${patient.employeeNumber}`);
-	await expect(pic.getByRole('row').filter({ hasText: patient.name })).toContainText('Pulang');
+	const visitRow = pic.getByRole('row').filter({ hasText: patient.name });
+	await expect(visitRow).toContainText('Pulang');
+	// Waktu kunjungan dari jam mulai sampai jam selesai.
+	await expect(visitRow).toContainText(/\d{2}\.\d{2} – (.+, )?\d{2}\.\d{2}/);
 	await expect(pic.getByText('Keluhan rahasia pasien')).toHaveCount(0);
 	await expect(pic.getByText('Catatan penutup rahasia')).toHaveCount(0);
 
@@ -420,8 +486,98 @@ test('PIC melihat ringkasan MCU perusahaannya dan kunjungan IHC tanpa keluhan (D
 		.getByRole('link', { name: 'Riwayat MCU' })
 		.click();
 	await expect(heading(pic, 'AHMAD FAUZI')).toBeVisible();
-	await expect(pic.getByText('Tekanan darah terkontrol')).toBeVisible();
-	await expect(pic.getByText('Hipertensi tidak terkontrol')).toHaveCount(0);
+	await expect(pic.getByText('Lanjutkan obat darah tinggi rutin')).toBeVisible();
+	await expect(pic.getByText('Rujuk ke dokter penyakit dalam')).toHaveCount(0);
+	// BMI hanya untuk Dokter/Perawat IHC (D-82).
+	await expect(pic.getByText('BMI')).toHaveCount(0);
+});
+
+test('PIC yang mengetik alamat milik perusahaan lain tidak mendapat datanya (AC-28, ERR-17)', async ({
+	browser
+}) => {
+	const staff = await browser.newPage();
+	await login(staff, STAFF_DUA);
+	const patient = dummyPatient();
+	await registerVisit(staff, patient);
+	await fillAssessment(staff, 'Pusing');
+	await finishVisit(staff, 'Selesai');
+
+	// DEWI LESTARI dan kunjungan di atas milik PT CONTOH DUA (CMP-002).
+	const listPaths = [
+		{ path: '/pic/karyawan?perusahaan=CMP-002&cari=DEWI', name: 'DEWI LESTARI' },
+		{ path: '/laporan/karyawan/cetak?perusahaan=CMP-002&cari=DEWI', name: 'DEWI LESTARI' },
+		{ path: `/pic/kunjungan?cari=${patient.employeeNumber}`, name: patient.name },
+		{ path: `/laporan/kunjungan-ihc/cetak?cari=${patient.employeeNumber}`, name: patient.name }
+	];
+	const mcuPath = '/pic/karyawan/4940?nik=EMP-2001&perusahaan=CMP-002';
+	const paths = listPaths.map((item) => item.path);
+
+	// Pembanding: alamat yang sama berisi data untuk PIC perusahaan pemiliknya.
+	const [ownMcu, ...ownLists] = await openAs(browser, PIC_DUA, [mcuPath, ...paths]);
+	expect(ownMcu?.status).toBe(200);
+	await Promise.all(
+		ownLists.map(({ page }, index) =>
+			expect(page.getByRole('row').filter({ hasText: listPaths[index]?.name })).toHaveCount(1)
+		)
+	);
+
+	const [mcu, mcuWithoutCompany, ...lists] = await openAs(browser, PIC_SATU, [
+		mcuPath,
+		'/pic/karyawan/4940?nik=EMP-2001',
+		...paths
+	]);
+	expect([mcu?.status, mcuWithoutCompany?.status]).toEqual([404, 404]);
+	expect(lists.map((item) => item.status)).toEqual(paths.map(() => 200));
+	const contents = await Promise.all(lists.map(({ page }) => page.locator('body').innerText()));
+	contents.forEach((content, index) => expect(content).not.toContain(listPaths[index]?.name));
+});
+
+test('PIC ditolak di semua halaman selain miliknya', async ({ page }) => {
+	await login(page, PIC_SATU);
+	const paths = [
+		'/admin/audit',
+		'/admin/ihc',
+		'/admin/pengguna',
+		'/admin/pengguna/baru',
+		'/kunjungan',
+		'/kunjungan/baru',
+		'/kunjungan/baru/cari?cari=BUDI',
+		'/kunjungan/follow-up',
+		'/kunjungan/pasien/1',
+		'/kunjungan/riwayat',
+		'/kunjungan/KJ-1',
+		'/kunjungan/KJ-1/surat/SS-1',
+		'/obat',
+		'/obat/1',
+		'/obat/1/foto',
+		'/obat/baru',
+		'/obat/satuan',
+		'/stok',
+		'/stok/menipis',
+		'/stok/pemasok',
+		'/stok/penerimaan',
+		'/stok/penerimaan/baru',
+		'/stok/penerimaan/PB-1',
+		'/stok/penyesuaian',
+		'/stok/permintaan',
+		'/stok/permintaan/baru',
+		'/stok/permintaan/PS-1',
+		'/stok/permintaan/PS-1/surat-jalan',
+		'/stok/retur',
+		'/stok/retur/baru',
+		'/stok/retur/RT-1',
+		'/stok/riwayat',
+		'/tindakan',
+		'/tindakan/1',
+		'/laporan/audit-log/excel',
+		'/laporan/kunjungan-pasien/excel?id=1',
+		'/laporan/riwayat-kunjungan/excel',
+		'/laporan/pengguna/excel',
+		'/laporan/stok/excel'
+	];
+	const responses = await Promise.all(paths.map((path) => page.request.get(path)));
+	const allowed = paths.filter((_, index) => responses[index]?.status() !== 403);
+	expect(allowed).toEqual([]);
 });
 
 test('beranda klinik menampilkan angka ringkas; Admin IHC tanpa tautan ke rekam medis (D-76)', async ({

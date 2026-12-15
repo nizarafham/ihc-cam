@@ -1,3 +1,4 @@
+import { getItem } from '#lib/features/catalog/service.server.ts';
 import { formatCalendarDate, formatDateTime, formatNumber } from '#lib/format.ts';
 import type { Paging } from '#lib/list-query.ts';
 import { buildReport, rangeFilter, textFilter, type ReportColumn } from '#lib/report.ts';
@@ -10,7 +11,7 @@ import {
 	type LedgerTxnType,
 	type ReferenceType
 } from './constants.ts';
-import { getLedger, getLowStock, getStock } from './service.server.ts';
+import { getLedger, getLowStock, getStock, listItemMinimumPage } from './service.server.ts';
 
 // Laporan stok, stok menipis, dan riwayat stok (D-81). Jumlah dalam satuan dasar (D-47).
 
@@ -113,6 +114,38 @@ export async function ledgerReport(actor: Actor, query: Parameters<typeof getLed
 			// Saat disaring per item, semua baris berisi item yang sama.
 			textFilter('Item', query.itemId ? entries[0]?.itemName : null),
 			rangeFilter('Waktu', query.range)
+		]
+	});
+}
+
+// Tabel stok minimum per lokasi di halaman detail item. Belum diatur sama dengan 0 seperti di layar.
+export async function itemMinimumReport(
+	actor: Actor,
+	itemId: number,
+	query: Parameters<typeof listItemMinimumPage>[2]
+) {
+	const [{ item }, { minimums, total }] = await Promise.all([
+		getItem(itemId),
+		listItemMinimumPage(actor, itemId, query)
+	]);
+	type Row = (typeof minimums)[number];
+	const columns: ReportColumn<Row>[] = [
+		{ header: 'Lokasi', value: (row) => row.name, width: 32 },
+		{
+			header: `Stok minimum (${item.baseUnitName})`,
+			value: (row) => row.minQty ?? 0,
+			width: 20
+		}
+	];
+	return buildReport({
+		title: 'Stok Minimum per Lokasi',
+		columns,
+		rows: minimums,
+		total,
+		paging: query.paging,
+		filters: [
+			{ label: 'Item', value: `${item.name} (${item.code})` },
+			textFilter('Nama lokasi atau perusahaan', query.search)
 		]
 	});
 }

@@ -34,13 +34,14 @@
 				<div class="space-y-1 border-t pt-3 first:border-t-0 first:pt-0">
 					<p class="font-medium">MCU {formatCalendarDate(summary.mcuDate)}</p>
 					<WorkStatusBadge status={summary.workStatus} />
-					{#if summary.workStatusAfterFollowUp}
-						<p>
-							Setelah tindak lanjut: <WorkStatusBadge status={summary.workStatusAfterFollowUp} />
-						</p>
+					{#if summary.recommendations.length > 0}
+						<p class="text-muted-foreground">Anjuran:</p>
+						<ul class="list-inside list-disc">
+							{#each summary.recommendations as recommendation, index (index)}
+								<li>{recommendation}</li>
+							{/each}
+						</ul>
 					{/if}
-					<p><span class="text-muted-foreground">Kesimpulan:</span> {summary.conclusion}</p>
-					<p><span class="text-muted-foreground">Saran:</span> {summary.recommendation}</p>
 				</div>
 			{:else}
 				<p class="text-muted-foreground">Ringkasan MCU belum tersedia.</p>

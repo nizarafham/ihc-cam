@@ -11,8 +11,11 @@ export const employeeQuerySchema = z.object({
 	perusahaan: companyParam
 });
 
-// patient_id medicalcitra.
-export const mcuPatientIdSchema = z.string().trim().min(1).max(64);
+// registration_id medicalcitra (D-82).
+export const mcuRegistrationIdSchema = z
+	.string()
+	.trim()
+	.regex(/^\d{1,18}$/);
 
 export const visitListQuerySchema = z.object({ cari: search });
 

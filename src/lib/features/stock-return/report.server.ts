@@ -1,5 +1,5 @@
 import { companyNameFor } from '#lib/features/account/service.server.ts';
-import { formatDateTime } from '#lib/format.ts';
+import { formatDateTime, formatNumber } from '#lib/format.ts';
 import { buildReport, rangeFilter, textFilter, type ReportColumn } from '#lib/report.ts';
 import type { Actor } from '#lib/server/authz.ts';
 import { STOCK_RETURN_STATUS_LABEL, type StockReturnStatus } from './constants.ts';
@@ -17,7 +17,14 @@ export async function returnReport(actor: Actor, query: ReturnListQuery) {
 		{ header: 'IHC', value: (row) => row.clinicName, width: 24 },
 		{ header: 'Dikirim', value: (row) => formatDateTime(row.sentAt) },
 		{ header: 'Dikirim oleh', value: (row) => row.senderName, width: 24 },
-		{ header: 'Jumlah baris', value: (row) => row.lineCount, width: 12 },
+		{
+			header: 'Jumlah barang',
+			value: (row) =>
+				row.quantities
+					.map((quantity) => `${formatNumber(quantity.qty)} ${quantity.unitName}`)
+					.join(', '),
+			width: 28
+		},
 		{
 			header: 'Status',
 			value: (row) => STOCK_RETURN_STATUS_LABEL[row.status as StockReturnStatus],

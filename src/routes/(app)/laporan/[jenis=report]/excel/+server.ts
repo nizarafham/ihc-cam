@@ -1,3 +1,4 @@
+import { REPORT_FORMAT } from '#lib/report.ts';
 import { requireRole } from '#lib/server/authz.ts';
 import { withHttpErrors } from '#lib/server/errors.ts';
 import { excelReportResponse } from '#lib/server/excel-report.ts';
@@ -9,7 +10,10 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const source = REPORT_SOURCES[params.jenis];
 	const actor = requireRole(locals, source.roles);
 	const report = await withHttpErrors(() =>
-		source.build(actor, url.searchParams, { requestId: locals.requestId })
+		source.build(actor, url.searchParams, {
+			requestId: locals.requestId,
+			format: REPORT_FORMAT.EXCEL
+		})
 	);
 	return excelReportResponse(params.jenis, report);
 };

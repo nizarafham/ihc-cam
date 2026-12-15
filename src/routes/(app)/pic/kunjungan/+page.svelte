@@ -9,7 +9,7 @@
 	import SortHead from '#lib/components/shared/sort-head.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import OutcomeBadge from '#lib/features/encounter/components/outcome-badge.svelte';
-	import { formatCalendarDate, formatDateTime } from '#lib/format.ts';
+	import { formatCalendarDate, formatTimeRange } from '#lib/format.ts';
 	import { SORT_BY } from '#lib/list-query.ts';
 	import { REPORT } from '#lib/report.ts';
 	import { rowNumber } from '#lib/table-rows.ts';
@@ -57,7 +57,7 @@
 									: ''}
 							</p>
 						</Table.Cell>
-						<Table.Cell>{formatDateTime(visit.checkedInAt)}</Table.Cell>
+						<Table.Cell>{formatTimeRange(visit.checkedInAt, visit.endedAt)}</Table.Cell>
 						<Table.Cell>
 							{#if visit.outcome}<OutcomeBadge outcome={visit.outcome} />{:else}-{/if}
 						</Table.Cell>

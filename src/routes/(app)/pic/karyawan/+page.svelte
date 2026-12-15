@@ -22,8 +22,8 @@
 		data.companies.map((row) => ({ value: row.companyId, label: row.companyName }))
 	);
 
-	function detailHref(employee: { patientId: string; employeeNumber: string }) {
-		const path = resolve('/(app)/pic/karyawan/[id]', { id: employee.patientId });
+	function detailHref(employee: { registrationId: string; employeeNumber: string }) {
+		const path = resolve('/(app)/pic/karyawan/[id]', { id: employee.registrationId });
 		const company = data.company ? `&perusahaan=${encodeURIComponent(data.company.companyId)}` : '';
 		return `${path}?nik=${encodeURIComponent(employee.employeeNumber)}${company}`;
 	}
@@ -76,7 +76,7 @@
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				{#each employees as employee, index (employee.patientId)}
+				{#each employees as employee, index (employee.registrationId)}
 					<Table.Row>
 						<Table.Cell>{rowNumber(index, total, data.paging)}</Table.Cell>
 						<Table.Cell>
