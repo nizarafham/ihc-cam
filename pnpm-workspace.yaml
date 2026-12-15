@@ -1,5 +1,8 @@
+# Izin skrip install esbuild: pnpm 10 (lokal) membaca onlyBuiltDependencies, pnpm 11 (Hostinger) allowBuilds.
 onlyBuiltDependencies:
   - esbuild
+allowBuilds:
+  esbuild: true
 engineStrict: true
 # Menutup advisory pnpm audit pada dependensi tidak langsung:
 # minimatch lewat write-excel-file > archiver-node, esbuild lewat drizzle-kit > @esbuild-kit.
